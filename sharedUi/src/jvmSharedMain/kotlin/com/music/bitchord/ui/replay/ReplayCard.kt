@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.rotate
+import com.music.bitchord.ui.prism.grain
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -99,6 +102,10 @@ fun ReplayCreditCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (com.music.bitchord.ui.prism.PrismMode.enabled) {
+        PrismReplayPoster(label, value, detail, artworkUrl, holder, memberSince, onClick, modifier)
+        return
+    }
     val palette = rememberArtworkColors(artworkUrl)
     Box(
         modifier = modifier
@@ -310,3 +317,145 @@ private val CardShape = RoundedCornerShape(20.dp)
 
 /** 85.6mm × 54mm, which is what makes the shape read as a card. */
 private const val CARD_RATIO = 1.586f
+
+
+/**
+ * Prism's Replay card, as a gig poster rather than a bank card: the record's
+ * own colours as a still mesh under an iridescent foil, its sleeve laid on
+ * the right at a tilt, the figure set huge and bleeding off the left edge,
+ * and what it is in a small glass tag — your name and since-when along the foot.
+ */
+@Composable
+private fun PrismReplayPoster(
+    label: String,
+    value: String,
+    detail: String?,
+    artworkUrl: String?,
+    holder: String,
+    memberSince: String?,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    val palette = rememberArtworkColors(artworkUrl)
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = modifier
+            .aspectRatio(CARD_RATIO)
+            .shadow(18.dp, PosterShape, clip = false)
+            .clip(PosterShape)
+            .clickable(onClick = onClick),
+    ) {
+        val h = maxHeight
+        MeshGradientBackground(
+            palette = palette,
+            trackKey = artworkUrl ?: label,
+            blurRadius = 30.dp,
+            animated = false,
+        )
+        // Foil: a pale rainbow laid across the diagonal, as a holographic
+        // print catches the light.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        0.0f to Color(0x33FF7AD9),
+                        0.35f to Color(0x1F7AF3FF),
+                        0.6f to Color(0x26FFF27A),
+                        1.0f to Color(0x00FFFFFF),
+                        start = Offset.Zero,
+                        end = Offset.Infinite,
+                    ),
+                )
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.6f to Color.Black.copy(alpha = 0.10f),
+                        1.0f to Color.Black.copy(alpha = 0.50f),
+                    ),
+                ),
+        )
+        // The sleeve, laid on the card at a tilt, half off its right edge.
+        if (artworkUrl != null) {
+            coil3.compose.AsyncImage(
+                model = artworkUrl,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 14.dp)
+                    .size(h * 0.62f)
+                    .rotate(9f)
+                    .shadow(14.dp, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp)),
+            )
+        }
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            // What this card is, as a small glass tag.
+            Text(
+                text = label.uppercase(Locale.ROOT),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.W800,
+                letterSpacing = 1.6.sp,
+                color = Color.White,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.18f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            // The figure, big enough to be the picture: short numbers huge,
+            // names smaller so two lines still fit beside the sleeve.
+            val short = value.length <= 5
+            Text(
+                text = value,
+                style = TextStyle(
+                    fontSize = if (short) 72.sp else 30.sp,
+                    lineHeight = if (short) 70.sp else 32.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = if (short) (-3).sp else (-0.5).sp,
+                    brush = Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.78f))),
+                    shadow = Shadow(Color(0x66000000), Offset(0f, 4f), 12f),
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth(if (artworkUrl != null) 0.62f else 1f)
+                    .padding(start = if (short) 0.dp else 2.dp),
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = listOfNotNull(
+                        holder.ifBlank { stringResource(Res.string.default_replay_holder) },
+                        detail,
+                    ).joinToString("  ·  "),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (memberSince != null) {
+                    Text(
+                        text = memberSince,
+                        style = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.W700,
+                            letterSpacing = 1.sp,
+                        ),
+                        color = Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.25f))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().grain(0.06f))
+    }
+}
+
+private val PosterShape = RoundedCornerShape(24.dp)

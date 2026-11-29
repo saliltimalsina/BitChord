@@ -34,6 +34,13 @@ val lastfmSecret: String = (
         ?: System.getenv("LASTFM_SECRET")
         ?: ""
     ).trim()
+// fanart.tv's personal key: artist logos where Apple Music has none. Empty
+// leaves that fallback off.
+val fanartApiKey: String = (
+    localProps.getProperty("FANART_API_KEY")
+        ?: System.getenv("FANART_API_KEY")
+        ?: ""
+    ).trim()
 
 /*
  * Where Listen Together's party server lives. Not a credential — it is a public
@@ -104,6 +111,9 @@ android {
 
         // Last.fm credentials are supplied locally and never committed.
         buildConfigField("String", "LASTFM_API_KEY", "\"${lastfmApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+        buildConfigField("String", "FANART_API_KEY", "\"$fanartApiKey\"")
+        // Prism: the glass redesign, built as its own app (the prism flavor).
+        buildConfigField("boolean", "PRISM", "false")
         buildConfigField("String", "LASTFM_SECRET", "\"${lastfmSecret.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField(
             "String",
@@ -183,6 +193,15 @@ android {
                 "UPDATE_REPO",
                 "\"${(findProperty("bitchord.updateRepo") as String?).orEmpty()}\"",
             )
+        }
+        // Prism: the glass redesign of the dev build, installed beside it under
+        // its own package and name. Never updates itself from a release.
+        create("prism") {
+            dimension = "env"
+            applicationId = "com.dev.bitchord.prism"
+            resValue("string", "app_name", "Prism")
+            buildConfigField("boolean", "PRISM", "true")
+            buildConfigField("String", "UPDATE_REPO", "\"\"")
         }
         create("prod") {
             dimension = "env"
@@ -605,6 +624,8 @@ abstract class BundleWearApk : DefaultTask() {
 if (providers.gradleProperty("bitchord.bundleWear").orNull != "false" && findProject(":wearos") != null) {
     androidComponents.onVariants { variant ->
         val flavor = variant.productFlavors.firstOrNull { it.first == "env" }?.second ?: return@onVariants
+        // Prism has no watch app of its own.
+        if (flavor == "prism") return@onVariants
         val type = variant.buildType ?: return@onVariants
         // The benchmark build has no watch counterpart.
         if (type != "debug" && type != "release") return@onVariants

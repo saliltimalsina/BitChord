@@ -178,6 +178,12 @@ fun SearchScreen(
      */
     spotifyPlaylists: List<ShelfItem> = emptyList(),
     onSpotifyPlaylistClick: (ShelfItem) -> Unit = {},
+    /**
+     * Drawn at the head of the page while nothing has been searched yet, above
+     * the recent searches: Prism's ways into Radio and Explore. Null on every
+     * other build.
+     */
+    browseHeader: (@Composable () -> Unit)? = null,
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -322,7 +328,19 @@ fun SearchScreen(
                         )
                     }
                 }
-                results == null -> if (history.isEmpty()) {
+                results == null -> if (browseHeader != null) {
+                    item(key = "search:browse") { browseHeader() }
+                    if (history.isNotEmpty()) recentSearches(
+                        history = history,
+                        currentSong = currentSong,
+                        isPlaying = isPlaying,
+                        onClick = onHistoryClick,
+                        onSongLongPress = onSongLongPress,
+                        onRemove = onHistoryRemove,
+                        onClear = onHistoryClear,
+                        onSongSwipe = onSongSwipe,
+                    )
+                } else if (history.isEmpty()) {
                     item { MessageState(stringResource(Res.string.search_empty)) }
                 } else {
                     recentSearches(

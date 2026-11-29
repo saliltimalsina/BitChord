@@ -74,6 +74,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Upgrade
@@ -355,6 +356,8 @@ import com.music.bitchord.ui.player.PlayerDock
 import com.music.bitchord.ui.screens.DetailScreen
 import com.music.bitchord.ui.screens.sortedForDetail
 import com.music.bitchord.ui.screens.ExploreScreen
+import com.music.bitchord.ui.prism.PrismBottomBar
+import com.music.bitchord.ui.prism.PrismSearchHub
 import com.music.bitchord.ui.screens.LocalFolder
 import com.music.bitchord.ui.screens.LocalFolderState
 import com.music.bitchord.ui.screens.LocalFolderTab
@@ -1411,6 +1414,9 @@ private fun BitChordApp(
             BottomTab(searchLabel, BitChordIcons.TabSearch),
         )
     }
+
+    // Prism's pill: Home · Library · Search. Explore and Radio are reached from Search.
+    val prismTabs = remember(tabs) { PRISM_TABS.map { tabs[it] } }
 
     val scope = rememberCoroutineScope()
 
@@ -2960,7 +2966,15 @@ private fun BitChordApp(
     val canGoBack = navigator.entries.isNotEmpty() || detailStack.isNotEmpty() ||
         selectedMoodGenre != null || selectedTab != TAB_HOME
     val goBack: () -> Unit = {
-        if (!navigator.pop() && !viewModel.closeMoodGenre()) selectedTab = TAB_HOME
+        if (!navigator.pop() && !viewModel.closeMoodGenre()) {
+            // Prism keeps Explore and Radio as pages under Search, so that is
+            // where Back takes them.
+            selectedTab = if (BuildConfig.PRISM && (selectedTab == TAB_EXPLORE || selectedTab == TAB_RADIO)) {
+                TAB_SEARCH
+            } else {
+                TAB_HOME
+            }
+        }
     }
 
     Box(
@@ -3742,6 +3756,20 @@ private fun BitChordApp(
                                 contentPadding = listPadding,
                             )
                             TAB_SEARCH -> SearchScreen(
+                                browseHeader = if (BuildConfig.PRISM && searchSource == SearchSource.YOUTUBE) {
+                                    {
+                                        PrismSearchHub(
+                                            radioLabel = stringResource(R.string.radio),
+                                            exploreLabel = stringResource(R.string.explore),
+                                            radioIcon = BitChordIcons.TabRadio,
+                                            exploreIcon = BitChordIcons.TabExplore,
+                                            onRadio = { selectedTab = TAB_RADIO },
+                                            onExplore = { selectedTab = TAB_EXPLORE },
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
                                 spotifyPlaylists = spotifyPlaylistResults.map { playlist ->
                                     ShelfItem(
                                         title = playlist.name,
@@ -4149,6 +4177,8 @@ private fun BitChordApp(
                     // The same step the back gesture takes — see [goBack] —
                     // offered on anything pushed over a tab.
                     onBack = when {
+                        // Prism's back is the glass circle at the foot of the page.
+                        BuildConfig.PRISM -> null
                         route != null || detail != null || selectedMoodGenre != null -> goBack
                         else -> null
                     },
@@ -4354,7 +4384,7 @@ private fun BitChordApp(
                                         tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
-                                if (isReleaseDetail && releaseSongs.isNotEmpty()) {
+                                if (!BuildConfig.PRISM && isReleaseDetail && releaseSongs.isNotEmpty()) {
                                     // The page's own tracks, in the order the page
                                     // shows them, so the sheet has them already and
                                     // Play, Shuffle and Open are the buttons beside
@@ -4492,7 +4522,106 @@ private fun BitChordApp(
                 }
 
                 val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
-                if (glassActive) Column(
+                if (BuildConfig.PRISM) Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .widthIn(max = FLOATING_BAR_MAX_WIDTH)
+                        .fillMaxWidth()
+                        .onSizeChanged { floatingBarsHeight.intValue = it.height },
+                ) {
+                    QueueActionNoticeHost(queueNotice)
+                    val prismSelected = when (selectedTab) {
+                        TAB_HOME -> 0
+                        TAB_LIBRARY -> 1
+                        else -> 2
+                    }
+                    val pushed = route != null || detail != null || selectedMoodGenre != null ||
+                        selectedTab == TAB_EXPLORE || selectedTab == TAB_RADIO
+                    // More: a release's own menu, or an artist's share link.
+                    val prismMore: (() -> Unit)? = when {
+                        route != null || detail == null || isLocalDetail -> null
+                        isReleaseDetail -> {
+                            val releaseSongs = (detail.songs as? UiState.Success)?.data.orEmpty()
+                            if (releaseSongs.isEmpty()) {
+                                null
+                            } else {
+                                {
+                                    openBrowseMenu(
+                                        BrowseTarget(
+                                            browseId = detail.browseId,
+                                            title = detail.title,
+                                            subtitle = detail.subtitle,
+                                            thumbnailUrl = detail.thumbnailUrl,
+                                            type = detail.type,
+                                            songs = releaseSongs.sortedForDetail(songSort).map { song ->
+                                                if (detail.type == BrowseType.ALBUM) {
+                                                    song.copy(albumName = song.albumName ?: detail.title)
+                                                } else {
+                                                    song
+                                                }
+                                            },
+                                            fromCard = false,
+                                            downloadId = downloadIdFor(detail.browseId),
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                        detail.type == BrowseType.ARTIST && detail.browseId.startsWith("UC") -> {
+                            {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/channel/${detail.browseId}")
+                                }
+                                context.startActivity(Intent.createChooser(sendIntent, detail.title))
+                            }
+                        }
+                        else -> null
+                    }
+                    // The tab glyph lights in the page's own colour on a release or artist.
+                    val prismAccent = detailPalette.accent.takeIf { isDetailVisible }
+                    PrismBottomBar(
+                        tabs = prismTabs,
+                        selected = prismSelected,
+                        onSelect = { onTabSelected(PRISM_TABS[it]) },
+                        onActiveTabTap = {
+                            if (pushed) onTabSelected(PRISM_TABS[prismSelected]) else onActiveTabTap()
+                        },
+                        onBack = if (pushed) goBack else null,
+                        onMore = prismMore,
+                        accent = prismAccent,
+                        backIcon = Icons.Rounded.ChevronLeft,
+                        moreIcon = Icons.Rounded.MoreHoriz,
+                        backLabel = stringResource(R.string.back),
+                        moreLabel = stringResource(R.string.more),
+                        miniPlayer = player.song?.let { song ->
+                            {
+                                MiniPlayer(
+                                    song = song,
+                                    isPlaying = player.isPlaying,
+                                    isLoading = playPauseBusy,
+                                    animationsActive = !showNowPlaying,
+                                    hazeState = hazeState,
+                                    onPlayPause = { togglePlayPause() },
+                                    onNext = { controller?.seekToNextMediaItem() },
+                                    onPrevious = { controller?.seekToPrevious() },
+                                    onExpand = if (reducePlayerMotion) {
+                                        { showNowPlaying = true }
+                                    } else {
+                                        playerSheetMotion::open
+                                    },
+                                    controlsLocked = controlsLocked,
+                                    onBlockedControl = showHostOnlyNotice,
+                                    dock = activeDock,
+                                    pull = playerSheetMotion.takeIf { !reducePlayerMotion },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    autoMixArtwork = miniArtwork,
+                                    glass = true,
+                                )
+                            }
+                        },
+                    )
+                } else if (glassActive) Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .widthIn(max = FLOATING_BAR_MAX_WIDTH)
@@ -6773,6 +6902,9 @@ private const val TAB_EXPLORE = 1
 private const val TAB_RADIO = 2
 private const val TAB_LIBRARY = 3
 private const val TAB_SEARCH = 4
+
+/** The tabs Prism's pill shows, in order. */
+private val PRISM_TABS = listOf(TAB_HOME, TAB_LIBRARY, TAB_SEARCH)
 
 /**
  * Smoothly scroll a LazyList back to the top with eased deceleration.

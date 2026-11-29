@@ -61,6 +61,7 @@ import com.music.bitchord.ui.components.glassContentColor
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.components.liquidGlass
 import com.music.bitchord.ui.components.liquidGlassRim
+import com.music.bitchord.ui.components.lightweightLiquidGlass
 import com.music.bitchord.ui.haptics.rememberHaptics
 
 /** Height of the back / more circles and of the tab pill beside them. */
@@ -87,6 +88,16 @@ fun Modifier.prismGlass(shape: CornerBasedShape, tint: Color? = null): Modifier 
             .background(base.copy(alpha = 0.88f), shape)
             .border(0.5.dp, Color.White.copy(alpha = 0.12f), shape)
     }
+
+/**
+ * Glass for a control that sits *inside* a page. Never samples the backdrop:
+ * the page is what the backdrop layer records, so a live glass surface in it
+ * would be drawing itself, and the render thread recurses until it crashes.
+ * The look — tint, highlight, hairline — without the capture.
+ */
+@Composable
+fun Modifier.prismPageGlass(shape: CornerBasedShape): Modifier =
+    lightweightLiquidGlass(shape, fallbackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
 
 /** A round glass button: Back, More. */
 @Composable

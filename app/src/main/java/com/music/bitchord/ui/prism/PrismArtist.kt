@@ -96,7 +96,7 @@ fun PrismArtistActionRow(
                 Modifier
                     .size(ROW_HEIGHT)
                     .alpha(if (subscribed == null) 0.4f else 1f)
-                    .prismGlass(CircleShape)
+                    .prismPageGlass(CircleShape)
                     .clip(CircleShape)
                     .clickable(enabled = onToggleSubscription != null) {
                         haptics.play(if (subscribed == true) Haptic.ToggleOff else Haptic.ToggleOn)
@@ -180,7 +180,7 @@ private fun PrismSegmented(
     Box(
         Modifier
             .height(ROW_HEIGHT)
-            .prismGlass(RoundedCornerShape(percent = 50))
+            .prismPageGlass(RoundedCornerShape(percent = 50))
             .padding(3.dp),
     ) {
         Box(

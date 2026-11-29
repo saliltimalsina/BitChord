@@ -23,7 +23,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.rotate
-import com.music.bitchord.ui.prism.prismArt
+import com.music.bitchord.ui.prism.PrintInk
+import com.music.bitchord.ui.prism.PrintPaper
+import com.music.bitchord.ui.prism.duotone
+import com.music.bitchord.ui.prism.duotoneLight
+import com.music.bitchord.ui.prism.halftone
+import com.music.bitchord.ui.prism.paperGrain
+import com.music.bitchord.ui.prism.spotColor
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -101,9 +110,14 @@ fun ReplayCreditCard(
     memberSince: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Prism: which fact this card holds, for its own layout. */
+    kind: PrintCardKind = PrintCardKind.OTHER,
+    /** Prism: this card's place in the row, for its page number. */
+    index: Int = 0,
+    total: Int = 0,
 ) {
     if (com.music.bitchord.ui.prism.PrismMode.enabled) {
-        PrismReplayPoster(label, value, detail, artworkUrl, holder, memberSince, onClick, modifier)
+        PrismReplayPrint(label, value, detail, artworkUrl, holder, memberSince, onClick, modifier, kind, index, total)
         return
     }
     val palette = rememberArtworkColors(artworkUrl)
@@ -319,13 +333,18 @@ private val CardShape = RoundedCornerShape(20.dp)
 private const val CARD_RATIO = 1.586f
 
 
+/** Which headline fact a Prism Replay card holds; each has its own layout. */
+enum class PrintCardKind { MINUTES, SONG, ARTIST, ALBUM, OTHER }
+
 /**
- * Prism's Replay card, as a year-in-music poster: a flat, loud field with an
- * op-art pattern across it, the figure in heavy type in the field's ink, what it
- * is on a black tag, and the record's sleeve stuck on like a sticker.
+ * Prism's Replay card, as a printed page: paper and ink (alternating card to
+ * card), the record's own colour as the one spot colour, its picture printed
+ * as a duotone, halftone and grain for texture, and a layout of its own for
+ * each fact — a ring of ticks for minutes, a taped-on sleeve for a song, a
+ * round portrait for an artist, a record sliding out of its sleeve for an album.
  */
 @Composable
-private fun PrismReplayPoster(
+private fun PrismReplayPrint(
     label: String,
     value: String,
     detail: String?,
@@ -334,104 +353,232 @@ private fun PrismReplayPoster(
     memberSince: String?,
     onClick: () -> Unit,
     modifier: Modifier,
+    kind: PrintCardKind,
+    index: Int,
+    total: Int,
 ) {
-    val art = androidx.compose.runtime.remember(label) { com.music.bitchord.ui.prism.prismArtFor(label) }
+    val onPaper = index % 2 == 0
+    val paper = if (onPaper) PrintPaper else PrintInk
+    val ink = if (onPaper) PrintInk else PrintPaper
+    val spot = spotColor(rememberArtworkColors(artworkUrl).colors)
+    val tone = duotone(PrintInk, duotoneLight(spot))
+    // Drops in once, the first time the card is drawn.
+    val entrance = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        entrance.animateTo(1f, androidx.compose.animation.core.tween(700, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = modifier
             .aspectRatio(CARD_RATIO)
-            .shadow(14.dp, PosterShape, clip = false)
-            .clip(PosterShape)
-            .then(Modifier.prismArt(art))
+            .shadow(10.dp, PrintShape, clip = false)
+            .clip(PrintShape)
+            .background(paper)
+            .halftone(spot.copy(alpha = if (onPaper) 0.35f else 0.45f), cell = 7f, from = Offset(1f, 1f), reach = 0.55f)
             .clickable(onClick = onClick),
     ) {
         val h = maxHeight
-        if (artworkUrl != null) {
-            Box(
+        val w = maxWidth
+        // ---- The picture, by kind ----
+        when (kind) {
+            PrintCardKind.MINUTES -> TickRing(
+                spot = spot,
+                ink = ink,
+                progress = entrance.value,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 14.dp)
+                    .size(h * 0.78f),
+            )
+            PrintCardKind.ARTIST -> if (artworkUrl != null) Box(
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 16.dp)
-                    .size(h * 0.6f)
-                    .rotate(7f)
-                    .shadow(10.dp, RoundedCornerShape(10.dp))
-                    .background(Color.White, RoundedCornerShape(10.dp))
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(7.dp)),
+                    .offset(x = h * 0.12f)
+                    .size(h * 0.92f)
+                    .graphicsLayer { alpha = entrance.value }
+                    .border(3.dp, spot, androidx.compose.foundation.shape.CircleShape)
+                    .padding(6.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape),
             ) {
                 coil3.compose.AsyncImage(
                     model = artworkUrl,
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    colorFilter = tone,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            PrintCardKind.ALBUM -> if (artworkUrl != null) Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 10.dp)
+                    .size(width = h * 0.95f, height = h * 0.66f),
+            ) {
+                // The record, sliding out of the sleeve as the card arrives.
+                Vinyl(
+                    label = spot,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(h * 0.6f)
+                        .offset(x = -(h * 0.22f) * (1f - entrance.value)),
+                )
+                coil3.compose.AsyncImage(
+                    model = artworkUrl,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    colorFilter = tone,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .size(h * 0.66f)
+                        .shadow(6.dp, RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(2.dp)),
+                )
+            }
+            PrintCardKind.SONG, PrintCardKind.OTHER -> if (artworkUrl != null) Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 18.dp)
+                    .size(h * 0.62f)
+                    .offset(y = -(14.dp) * (1f - entrance.value))
+                    .rotate(-4f),
+            ) {
+                coil3.compose.AsyncImage(
+                    model = artworkUrl,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    colorFilter = tone,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .shadow(5.dp, RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(2.dp)),
+                )
+                // A strip of tape holding it on.
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(y = (-8).dp)
+                        .size(width = h * 0.3f, height = 16.dp)
+                        .rotate(6f)
+                        .background(PrintPaper.copy(alpha = 0.72f)),
+                )
+            }
         }
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Text(
-                text = label.uppercase(Locale.ROOT),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.2.sp,
-                color = art.field,
-                modifier = Modifier
-                    .background(art.ink, RoundedCornerShape(4.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+
+        // ---- The words ----
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 13.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = label.uppercase(Locale.ROOT),
+                    style = TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.W700,
+                        letterSpacing = 1.6.sp,
+                    ),
+                    color = ink,
+                )
+                Spacer(Modifier.weight(1f))
+                if (total > 0) Text(
+                    text = "%02d / %02d".format(index + 1, total),
+                    style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 10.sp, letterSpacing = 1.sp),
+                    color = ink.copy(alpha = 0.6f),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.width(w * 0.18f).height(2.dp).background(spot))
             Spacer(Modifier.weight(1f))
             val short = value.length <= 5
-            Text(
-                text = value,
-                style = TextStyle(
-                    fontSize = if (short) 76.sp else 30.sp,
-                    lineHeight = if (short) 72.sp else 31.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = if (short) (-4).sp else (-1).sp,
-                    color = art.ink,
-                ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth(if (artworkUrl != null) 0.6f else 1f)
-                    // A field-coloured slab behind the words, so the pattern
-                    // never runs through the figure.
-                    .background(art.field.copy(alpha = 0.85f))
-                    .padding(end = 4.dp),
+            val shown = if (kind == PrintCardKind.MINUTES) countUp(value, entrance.value) else value
+            val big = TextStyle(
+                fontSize = if (short) 64.sp else 26.sp,
+                lineHeight = if (short) 60.sp else 27.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = if (short) (-3).sp else (-0.8).sp,
             )
-            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth(if (artworkUrl != null || kind == PrintCardKind.MINUTES) 0.56f else 1f)) {
+                // The colour plate, printed a hair off the black.
+                Text(
+                    text = shown,
+                    style = big,
+                    color = spot,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.offset(x = 2.dp, y = 2.dp),
+                )
+                Text(text = shown, style = big, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(0.75.dp).background(ink.copy(alpha = 0.3f)))
+            Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = listOfNotNull(
                         holder.ifBlank { stringResource(Res.string.default_replay_holder) },
                         detail,
                     ).joinToString("  ·  ").uppercase(Locale.getDefault()),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 0.8.sp,
-                    color = art.ink,
+                    style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 9.sp, letterSpacing = 0.8.sp),
+                    color = ink.copy(alpha = 0.75f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .background(art.field.copy(alpha = 0.85f))
-                        .padding(end = 4.dp),
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.weight(0.01f))
-                if (memberSince != null) {
-                    Text(
-                        text = memberSince,
-                        style = TextStyle(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.W800,
-                        ),
-                        color = art.field,
-                        modifier = Modifier
-                            .background(art.ink, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
-                    )
-                }
+                if (memberSince != null) Spacer(Modifier.width(10.dp))
+                if (memberSince != null) Text(
+                    text = "SINCE $memberSince",
+                    style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 9.sp, letterSpacing = 0.8.sp),
+                    color = ink.copy(alpha = 0.75f),
+                )
             }
         }
+        Box(Modifier.fillMaxSize().paperGrain(if (onPaper) 0.08f else 0.06f))
     }
 }
 
-private val PosterShape = RoundedCornerShape(24.dp)
+/** [value]'s digits counted up from zero as [progress] runs to 1; anything else as it is. */
+private fun countUp(value: String, progress: Float): String {
+    val digits = value.filter { it.isDigit() }
+    val target = digits.toLongOrNull() ?: return value
+    if (digits.length != value.count { it.isDigit() || it == ',' || it == '.' }) return value
+    val now = (target * progress).toLong()
+    return if (value.contains(',')) "%,d".format(now) else now.toString()
+}
+
+/** Sixty ticks round a ring, the year's share of them in the spot colour. */
+@Composable
+private fun TickRing(spot: Color, ink: Color, progress: Float, modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val r = size.minDimension / 2f
+        val c = center
+        for (i in 0 until 60) {
+            val angle = Math.toRadians(i * 6.0 - 90.0)
+            val long = i % 5 == 0
+            val inner = r * if (long) 0.78f else 0.86f
+            val lit = i / 60f < progress * 0.82f
+            drawLine(
+                color = if (lit) spot else ink.copy(alpha = 0.35f),
+                start = Offset(c.x + (inner * kotlin.math.cos(angle)).toFloat(), c.y + (inner * kotlin.math.sin(angle)).toFloat()),
+                end = Offset(c.x + (r * kotlin.math.cos(angle)).toFloat(), c.y + (r * kotlin.math.sin(angle)).toFloat()),
+                strokeWidth = if (long) 3.dp.toPx() else 1.5.dp.toPx(),
+            )
+        }
+        drawCircle(spot, r * 0.12f, c)
+    }
+}
+
+/** A record: grooves, and a label in [label]'s colour. */
+@Composable
+private fun Vinyl(label: Color, modifier: Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val r = size.minDimension / 2f
+        drawCircle(Color(0xFF0E0E0E), r)
+        var g = r * 0.92f
+        while (g > r * 0.4f) {
+            drawCircle(Color.White.copy(alpha = 0.06f), g, style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+            g -= r * 0.05f
+        }
+        drawCircle(label, r * 0.32f)
+        drawCircle(Color(0xFF0E0E0E), r * 0.04f)
+    }
+}
+
+private val PrintShape = RoundedCornerShape(6.dp)
+

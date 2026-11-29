@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -363,8 +364,17 @@ internal fun ReplayCardRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
     ) {
-        items(cards, key = { it.label }) { card ->
+        itemsIndexed(cards, key = { _, card -> card.label }) { index, card ->
             ReplayCreditCard(
+                kind = when (card.page) {
+                    ReplayStoryPage.MINUTES, ReplayStoryPage.INTRO -> com.music.bitchord.ui.replay.PrintCardKind.MINUTES
+                    ReplayStoryPage.SONGS -> com.music.bitchord.ui.replay.PrintCardKind.SONG
+                    ReplayStoryPage.ARTISTS -> com.music.bitchord.ui.replay.PrintCardKind.ARTIST
+                    ReplayStoryPage.ALBUMS -> com.music.bitchord.ui.replay.PrintCardKind.ALBUM
+                    else -> com.music.bitchord.ui.replay.PrintCardKind.OTHER
+                },
+                index = index,
+                total = cards.size,
                 label = card.label,
                 value = card.value,
                 detail = card.detail,

@@ -4,7 +4,8 @@ import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import com.music.bitchord.ui.prism.PrismMode
-import com.music.bitchord.ui.prism.prismArt
+import com.music.bitchord.ui.prism.moodArt
+import com.music.bitchord.ui.prism.paperGrain
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.HomeShelf
@@ -610,54 +612,48 @@ private fun PrismLinkTiles(links: List<LibraryLink>, onClick: (ShelfItem) -> Uni
         links.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { link ->
-                    val art = androidx.compose.runtime.remember(link.item.title) {
-                        com.music.bitchord.ui.prism.prismArtFor(link.item.title)
+                    val print = androidx.compose.runtime.remember(link.item.title) {
+                        com.music.bitchord.ui.prism.placePrint(link.item.title)
                     }
-                    val shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+                    val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
                     Box(
                         Modifier
                             .weight(1f)
                             .height(92.dp)
                             .clip(shape)
-                            .then(Modifier.prismArt(art))
+                            .moodArt(print)
                             .clickable { onClick(link.item) }
                             .padding(14.dp),
                     ) {
-                        Box(
-                            Modifier
-                                .size(34.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(art.ink),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (link.logo != null) {
-                                Icon(
-                                    painter = painterResource(link.logo),
-                                    contentDescription = null,
-                                    tint = art.field,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = link.icon,
-                                    contentDescription = null,
-                                    tint = art.field,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
+                        if (link.logo != null) {
+                            Icon(
+                                painter = painterResource(link.logo),
+                                contentDescription = null,
+                                tint = print.ink,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = link.icon,
+                                contentDescription = null,
+                                tint = print.ink,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                         Text(
                             text = link.item.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            color = art.ink,
+                            style = androidx.compose.ui.text.TextStyle(
+                                fontSize = 22.sp,
+                                lineHeight = 22.sp,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                                letterSpacing = (-0.8).sp,
+                            ),
+                            color = print.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .background(art.field)
-                                .padding(end = 4.dp),
+                            modifier = Modifier.align(Alignment.BottomStart),
                         )
+                        Box(Modifier.matchParentSize().paperGrain(0.07f))
                     }
                 }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))

@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.prism.moodArt
+import com.music.bitchord.ui.prism.paperGrain
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -1606,6 +1608,10 @@ fun MoodGridPage(
 @Composable
 private fun MoodTile(mood: TopPickMood, onClick: (TopPickMood, String) -> Unit, modifier: Modifier) {
     val title = stringResource(mood.titleRes())
+    if (com.music.bitchord.ui.prism.PrismMode.enabled) {
+        PrismMoodTile(mood, title, onClick, modifier)
+        return
+    }
     Column(modifier.clickable { onClick(mood, title) }) {
         Box(
             Modifier
@@ -1728,3 +1734,39 @@ private fun String?.croppedAt(width: Int, height: Int = width): String? {
 @Composable
 fun PrismMoodShelf(onClick: (TopPickMood, String) -> Unit, onShowAll: () -> Unit) =
     FindYourMoodShelf(onClick, onShowAll)
+
+
+/**
+ * Prism's mood cover: a printed card in the mood's own two colours, one shape
+ * that says the mood (a bolt's zig-zag for energy, rain for feeling blue, a
+ * moon for sleep…), its colour plate a hair off register, and the name set
+ * heavy in the corner, slightly cropped by the edge.
+ */
+@Composable
+private fun PrismMoodTile(mood: TopPickMood, title: String, onClick: (TopPickMood, String) -> Unit, modifier: Modifier) {
+    val print = androidx.compose.runtime.remember(mood) { com.music.bitchord.ui.prism.moodPrint(mood.name) }
+    Box(
+        modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(10.dp))
+            .then(Modifier.moodArt(print))
+            .clickable { onClick(mood, title) },
+    ) {
+        Text(
+            text = title,
+            style = androidx.compose.ui.text.TextStyle(
+                fontSize = 30.sp,
+                lineHeight = 28.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                letterSpacing = (-1.2).sp,
+            ),
+            color = print.ink,
+            maxLines = 2,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 12.dp, end = 8.dp)
+                .offset(y = 6.dp),
+        )
+        Box(Modifier.matchParentSize().then(Modifier.paperGrain(0.07f)))
+    }
+}

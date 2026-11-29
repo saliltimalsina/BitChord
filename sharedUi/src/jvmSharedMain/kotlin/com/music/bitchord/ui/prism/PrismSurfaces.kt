@@ -144,13 +144,13 @@ fun GradientCover(
     seed: String = title,
     showTitle: Boolean = true,
 ) {
-    val art = remember(seed) { prismArtFor(seed) }
-    BoxWithConstraints(modifier.prismArt(art)) {
+    val print = remember(seed) { placePrint(seed) }
+    BoxWithConstraints(modifier.moodArt(print)) {
         if (showTitle) {
             val big = maxWidth > 220.dp
             Text(
                 text = title,
-                color = art.ink,
+                color = print.ink,
                 fontWeight = FontWeight.Black,
                 fontSize = if (big) 44.sp else 16.sp,
                 lineHeight = if (big) 42.sp else 16.sp,
@@ -158,11 +158,10 @@ fun GradientCover(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(if (big) 22.dp else 10.dp)
-                    .background(art.field)
-                    .padding(end = 4.dp),
+                    .align(Alignment.BottomStart)
+                    .padding(if (big) 22.dp else 10.dp),
             )
         }
+        Box(Modifier.fillMaxSize().paperGrain(0.07f))
     }
 }

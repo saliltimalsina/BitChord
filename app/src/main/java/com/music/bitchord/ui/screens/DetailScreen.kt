@@ -71,6 +71,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -173,6 +174,9 @@ import com.music.bitchord.ui.components.RowMoreButton
 import com.music.bitchord.ui.components.ROW_DIVIDER_INSET
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.SongRow
+import com.music.bitchord.BuildConfig
+import com.music.bitchord.ui.prism.PrismArtistActionRow
+import com.music.bitchord.ui.prism.rememberPrismArtistLibrary
 import com.music.bitchord.ui.components.SearchPlayingBars
 import com.music.bitchord.ui.components.libraryGrid
 import com.music.bitchord.ui.components.lightweightLiquidGlass
@@ -590,6 +594,18 @@ fun DetailScreen(
                     )
                 }
 
+                // Prism: the artist page's Music | Library switch, and the
+                // songs Library means — yours of theirs. Top songs and titles
+                // wear the artist's colour.
+                var prismLibrary by remember(page.browseId) { mutableStateOf(false) }
+                val prismMine = if (BuildConfig.PRISM && isArtist) {
+                    rememberPrismArtistLibrary(page.browseId, page.title, songs, prismLibrary)
+                } else {
+                    null
+                }
+                val prismMineSongs = (prismMine as? UiState.Success)?.data.orEmpty()
+                val showingMine = prismLibrary && prismMine != null
+                val songPalette = if (BuildConfig.PRISM && isArtist) palette.copy(onBackground = palette.accent) else palette
                 if (reorder != null) {
                     reorder(palette)
                 } else LazyColumn(
@@ -638,19 +654,34 @@ fun DetailScreen(
 
             if (songs.isNotEmpty() && isArtist) {
                 item(key = "actions") {
-                    ActionRow(
-                        onPlay = { onPlay(songs) },
-                        onShuffle = { onShuffle(songs) },
-                        subscription = page.subscription?.takeIf { onToggleSubscription != null },
-                        onToggleSubscription = onToggleSubscription,
-                        bottomSpace = 22.dp,
-                        playColor = appleArt?.keyColor?.let { Color(it) },
-                    )
+                    if (BuildConfig.PRISM) {
+                        val playList = if (showingMine) prismMineSongs else songs
+                        PrismArtistActionRow(
+                            libraryMode = prismLibrary,
+                            onLibraryModeChange = { prismLibrary = it },
+                            subscribed = page.subscription?.takeIf { onToggleSubscription != null }?.subscribed,
+                            onToggleSubscription = onToggleSubscription,
+                            onPlay = { if (playList.isNotEmpty()) onPlay(playList) },
+                            onShuffle = { if (playList.isNotEmpty()) onShuffle(playList) },
+                            palette = palette,
+                            playColor = appleArt?.keyColor?.let { Color(it) },
+                            musicLabel = "Music",
+                        )
+                    } else {
+                        ActionRow(
+                            onPlay = { onPlay(songs) },
+                            onShuffle = { onShuffle(songs) },
+                            subscription = page.subscription?.takeIf { onToggleSubscription != null },
+                            onToggleSubscription = onToggleSubscription,
+                            bottomSpace = 22.dp,
+                            playColor = appleArt?.keyColor?.let { Color(it) },
+                        )
+                    }
                 }
             }
 
             // The first release on the shelves below, pulled out as a card of its own.
-            val topRelease = if (isArtist) page.sections.topRelease() else null
+            val topRelease = if (isArtist && !showingMine) page.sections.topRelease() else null
             if (topRelease != null) {
                 item(key = "top-release") {
                     TopReleaseCard(
@@ -737,6 +768,45 @@ fun DetailScreen(
                         onSongLongPress = onSongLongPress,
                         onSongSwipe = onSongSwipe,
                     )
+                } else if (isArtist && showingMine) {
+                    // Prism's Library side: every song of theirs that is yours, in one column.
+                    item(key = "prism-mine") {
+                        Column {
+                            SectionHeading(
+                                title = stringResource(R.string.songs),
+                                palette = songPalette,
+                                horizontalPadding = ARTIST_CONTENT_GUTTER,
+                            )
+                            when {
+                                prismMine is UiState.Loading -> Box(
+                                    Modifier.fillMaxWidth().padding(32.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) { CircularProgressIndicator(color = palette.accent) }
+                                prismMineSongs.isEmpty() -> Text(
+                                    text = "Nothing by ${page.title} in your library yet. Like or download a song and it shows up here.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.onBackgroundVariant,
+                                    modifier = Modifier.padding(horizontal = ARTIST_CONTENT_GUTTER, vertical = 12.dp),
+                                )
+                                else -> {
+                                    val isMineCurrent = playingRowMatcher(prismMineSongs, currentSong)
+                                    Column(Modifier.padding(horizontal = ARTIST_CONTENT_GUTTER)) {
+                                        prismMineSongs.forEachIndexed { index, song ->
+                                            CompactSongRow(
+                                                song = song,
+                                                palette = songPalette,
+                                                onClick = { onSongClick(prismMineSongs, index) },
+                                                onLongPress = { onSongLongPress(song) },
+                                                downloadedTint = downloadedTint,
+                                                isCurrent = isMineCurrent(song),
+                                                isPlaying = isMineCurrent(song) && isPlaying,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 } else if (isArtist) {
                     // An artist's full song list would bury the album shelves, so
                     // it pages sideways four at a time and stops at twenty.
@@ -745,7 +815,7 @@ fun DetailScreen(
                         val isCurrentRow = playingRowMatcher(top, currentSong)
                         SectionHeading(
                             title = stringResource(R.string.top_songs),
-                            palette = palette,
+                            palette = songPalette,
                             horizontalPadding = ARTIST_CONTENT_GUTTER,
                         )
                         BoxWithConstraints {
@@ -762,7 +832,7 @@ fun DetailScreen(
                                         column.forEach { song ->
                                             CompactSongRow(
                                                 song = song,
-                                                palette = palette,
+                                                palette = songPalette,
                                                 onClick = { onSongClick(top, top.indexOf(song)) },
                                                 onLongPress = { onSongLongPress(song) },
                                                 downloadedTint = downloadedTint,
@@ -869,7 +939,7 @@ fun DetailScreen(
             }
 
             // Albums / Singles & EPs carousels (artist pages).
-            items(page.sections) { shelf ->
+            items(if (showingMine) emptyList() else page.sections) { shelf ->
                 val canShowAll = shelf.items.size > ARTIST_ROW_MAX_ITEMS
                 val displayItems = remember(shelf.items) {
                     if (canShowAll) shelf.items.take(ARTIST_ROW_MAX_ITEMS) else shelf.items

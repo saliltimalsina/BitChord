@@ -61,6 +61,7 @@ import com.music.bitchord.ui.components.glassContentColor
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.components.liquidGlass
 import com.music.bitchord.ui.components.liquidGlassRim
+import com.music.bitchord.ui.prism.prismArt
 import com.music.bitchord.ui.components.lightweightLiquidGlass
 import com.music.bitchord.ui.haptics.rememberHaptics
 
@@ -274,7 +275,7 @@ fun PrismSearchHub(
                 title = radioLabel,
                 subtitle = "Stations and mixes made from what you play",
                 icon = radioIcon,
-                colors = listOf(Color(0xFFFF4E6A), Color(0xFFFF9A44)),
+                art = com.music.bitchord.ui.prism.prismArtFor("radio-tile"),
                 onClick = onRadio,
                 modifier = Modifier.weight(1f),
             )
@@ -282,7 +283,7 @@ fun PrismSearchHub(
                 title = exploreLabel,
                 subtitle = "New releases, charts, moods and genres",
                 icon = exploreIcon,
-                colors = listOf(Color(0xFF3A6BFF), Color(0xFFB25BFF)),
+                art = com.music.bitchord.ui.prism.prismArtFor("explore"),
                 onClick = onExplore,
                 modifier = Modifier.weight(1f),
             )
@@ -296,7 +297,7 @@ private fun PrismHubTile(
     title: String,
     subtitle: String,
     icon: ImageVector,
-    colors: List<Color>,
+    art: com.music.bitchord.ui.prism.PrismArtStyle,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -306,16 +307,7 @@ private fun PrismHubTile(
         modifier = modifier
             .height(132.dp)
             .clip(shape)
-            .background(Brush.linearGradient(colors), shape)
-            // A sheen over the colour, so the tile reads as lit glass.
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.White.copy(alpha = 0.22f),
-                    0.5f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = 0.18f),
-                ),
-                shape,
-            )
+            .prismArt(art)
             .liquidGlassRim(shape)
             .border(0.5.dp, Color.White.copy(alpha = 0.25f), shape)
             .clickable {
@@ -328,24 +320,25 @@ private fun PrismHubTile(
             Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.24f))
+                .background(art.ink)
                 .liquidGlassRim(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = art.field, modifier = Modifier.size(22.dp))
         }
         Column(Modifier.align(Alignment.BottomStart)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
+                fontWeight = FontWeight.Black,
+                color = art.ink,
                 maxLines = 1,
+                modifier = Modifier.background(art.field).padding(end = 4.dp),
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.85f),
+                color = art.ink,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

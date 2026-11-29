@@ -23,7 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.rotate
-import com.music.bitchord.ui.prism.grain
+import com.music.bitchord.ui.prism.prismArt
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -320,10 +320,9 @@ private const val CARD_RATIO = 1.586f
 
 
 /**
- * Prism's Replay card, as a gig poster rather than a bank card: the record's
- * own colours as a still mesh under an iridescent foil, its sleeve laid on
- * the right at a tilt, the figure set huge and bleeding off the left edge,
- * and what it is in a small glass tag — your name and since-when along the foot.
+ * Prism's Replay card, as a year-in-music poster: a flat, loud field with an
+ * op-art pattern across it, the figure in heavy type in the field's ink, what it
+ * is on a black tag, and the record's sleeve stuck on like a sticker.
  */
 @Composable
 private fun PrismReplayPoster(
@@ -336,91 +335,66 @@ private fun PrismReplayPoster(
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
-    val palette = rememberArtworkColors(artworkUrl)
+    val art = androidx.compose.runtime.remember(label) { com.music.bitchord.ui.prism.prismArtFor(label) }
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier = modifier
             .aspectRatio(CARD_RATIO)
-            .shadow(18.dp, PosterShape, clip = false)
+            .shadow(14.dp, PosterShape, clip = false)
             .clip(PosterShape)
+            .then(Modifier.prismArt(art))
             .clickable(onClick = onClick),
     ) {
         val h = maxHeight
-        MeshGradientBackground(
-            palette = palette,
-            trackKey = artworkUrl ?: label,
-            blurRadius = 30.dp,
-            animated = false,
-        )
-        // Foil: a pale rainbow laid across the diagonal, as a holographic
-        // print catches the light.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        0.0f to Color(0x33FF7AD9),
-                        0.35f to Color(0x1F7AF3FF),
-                        0.6f to Color(0x26FFF27A),
-                        1.0f to Color(0x00FFFFFF),
-                        start = Offset.Zero,
-                        end = Offset.Infinite,
-                    ),
-                )
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.6f to Color.Black.copy(alpha = 0.10f),
-                        1.0f to Color.Black.copy(alpha = 0.50f),
-                    ),
-                ),
-        )
-        // The sleeve, laid on the card at a tilt, half off its right edge.
         if (artworkUrl != null) {
-            coil3.compose.AsyncImage(
-                model = artworkUrl,
-                contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier
+            Box(
+                Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 14.dp)
-                    .size(h * 0.62f)
-                    .rotate(9f)
-                    .shadow(14.dp, RoundedCornerShape(12.dp))
-                    .clip(RoundedCornerShape(12.dp)),
-            )
+                    .padding(end = 16.dp)
+                    .size(h * 0.6f)
+                    .rotate(7f)
+                    .shadow(10.dp, RoundedCornerShape(10.dp))
+                    .background(Color.White, RoundedCornerShape(10.dp))
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(7.dp)),
+            ) {
+                coil3.compose.AsyncImage(
+                    model = artworkUrl,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
-            // What this card is, as a small glass tag.
             Text(
                 text = label.uppercase(Locale.ROOT),
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.W800,
-                letterSpacing = 1.6.sp,
-                color = Color.White,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.2.sp,
+                color = art.field,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.18f))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .background(art.ink, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             )
             Spacer(Modifier.weight(1f))
-            // The figure, big enough to be the picture: short numbers huge,
-            // names smaller so two lines still fit beside the sleeve.
             val short = value.length <= 5
             Text(
                 text = value,
                 style = TextStyle(
-                    fontSize = if (short) 72.sp else 30.sp,
-                    lineHeight = if (short) 70.sp else 32.sp,
+                    fontSize = if (short) 76.sp else 30.sp,
+                    lineHeight = if (short) 72.sp else 31.sp,
                     fontWeight = FontWeight.Black,
-                    letterSpacing = if (short) (-3).sp else (-0.5).sp,
-                    brush = Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0.78f))),
-                    shadow = Shadow(Color(0x66000000), Offset(0f, 4f), 12f),
+                    letterSpacing = if (short) (-4).sp else (-1).sp,
+                    color = art.ink,
                 ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .fillMaxWidth(if (artworkUrl != null) 0.62f else 1f)
-                    .padding(start = if (short) 0.dp else 2.dp),
+                    .fillMaxWidth(if (artworkUrl != null) 0.6f else 1f)
+                    // A field-coloured slab behind the words, so the pattern
+                    // never runs through the figure.
+                    .background(art.field.copy(alpha = 0.85f))
+                    .padding(end = 4.dp),
             )
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -428,33 +402,35 @@ private fun PrismReplayPoster(
                     text = listOfNotNull(
                         holder.ifBlank { stringResource(Res.string.default_replay_holder) },
                         detail,
-                    ).joinToString("  ·  "),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.85f),
+                    ).joinToString("  ·  ").uppercase(Locale.getDefault()),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.8.sp,
+                    color = art.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .background(art.field.copy(alpha = 0.85f))
+                        .padding(end = 4.dp),
                 )
+                Spacer(Modifier.weight(0.01f))
                 if (memberSince != null) {
                     Text(
                         text = memberSince,
                         style = TextStyle(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.W700,
-                            letterSpacing = 1.sp,
+                            fontWeight = FontWeight.W800,
                         ),
-                        color = Color.White.copy(alpha = 0.8f),
+                        color = art.field,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.Black.copy(alpha = 0.25f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                            .background(art.ink, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
                     )
                 }
             }
         }
-        Box(Modifier.fillMaxSize().grain(0.06f))
     }
 }
 

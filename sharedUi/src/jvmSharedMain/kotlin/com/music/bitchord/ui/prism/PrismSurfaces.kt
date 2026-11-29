@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -46,35 +47,52 @@ fun PrismBackdrop(
     colors: List<Color>,
     modifier: Modifier = Modifier,
     key: Any? = null,
-    /** How much of the theme background is laid over the mesh. */
+    /** How far toward black the colour is taken at the foot. */
     dim: Float = 0.24f,
     paused: Boolean = false,
 ) {
-    val palette = remember(colors) { MeshPalette(colors.ifEmpty { PrismDefaultColors }) }
-    val floor = MaterialTheme.colorScheme.background
-    Box(modifier) {
-        // Held still: a full-screen mesh drifting re-blurs the page at the
-        // display's refresh rate for seconds after every song change — the
-        // lag while playing. The colours still crossfade.
-        MeshGradientBackground(
-            palette = palette,
-            trackKey = key,
-            modifier = Modifier.fillMaxSize(),
-            paused = true,
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to floor.copy(alpha = dim * 0.6f),
-                        0.55f to floor.copy(alpha = dim),
-                        1f to floor.copy(alpha = (dim + 0.22f).coerceAtMost(0.9f)),
-                    ),
-                )
-                .grain(),
-        )
-    }
+    // One clean wash rather than a blurred mesh: the lead colour, saturated
+    // and deepened, at the head of the page, falling to near-black at its
+    // foot. No blur pass, so nothing to redraw while music plays.
+    val lead = colors.firstOrNull() ?: PrismDefaultColors.first()
+    val second = colors.getOrNull(1) ?: lead
+    val top by androidx.compose.animation.animateColorAsState(
+        deepen(lead, 0.42f + dim * 0.3f),
+        androidx.compose.animation.core.tween(900),
+        label = "prismTop",
+    )
+    val mid by androidx.compose.animation.animateColorAsState(
+        deepen(second, 0.72f),
+        androidx.compose.animation.core.tween(900),
+        label = "prismMid",
+    )
+    val floor = Color(0xFF0B0B0D)
+    Box(
+        modifier
+            .background(
+                Brush.verticalGradient(
+                    0f to top,
+                    0.45f to mid,
+                    1f to floor,
+                ),
+            )
+            .grain(0.045f),
+    )
+}
+
+/** [color] kept in hue, pushed toward full saturation, darkened by [amount]. */
+private fun deepen(color: Color, amount: Float): Color {
+    val r = color.red; val g = color.green; val b = color.blue
+    val max = maxOf(r, g, b); val min = minOf(r, g, b); val delta = max - min
+    val hue = when {
+        delta == 0f -> 0f
+        max == r -> 60f * (((g - b) / delta) % 6f)
+        max == g -> 60f * (((b - r) / delta) + 2f)
+        else -> 60f * (((r - g) / delta) + 4f)
+    }.let { if (it < 0f) it + 360f else it }
+    val saturation = if (max == 0f) 0f else delta / max
+    val sat = if (saturation < 0.08f) saturation else (saturation * 1.25f).coerceAtMost(0.95f)
+    return Color.hsv(hue, sat, (max * (1f - amount)).coerceIn(0.06f, 0.6f))
 }
 
 /** A faint, fixed noise over the surface — the "frost" in frosted glass. */
@@ -126,29 +144,24 @@ fun GradientCover(
     seed: String = title,
     showTitle: Boolean = true,
 ) {
-    val colors = remember(seed) { prismColorsFor(seed) }
-    val ink = if (colors.first().luminance() > 0.55f) Color(0xFF1A1A1A) else Color.White
-    BoxWithConstraints(modifier) {
-        MeshGradientBackground(
-            palette = remember(colors) { MeshPalette(colors) },
-            trackKey = seed,
-            modifier = Modifier.fillMaxSize(),
-            blurRadius = 24.dp,
-            animated = false,
-        )
+    val art = remember(seed) { prismArtFor(seed) }
+    BoxWithConstraints(modifier.prismArt(art)) {
         if (showTitle) {
             val big = maxWidth > 220.dp
             Text(
                 text = title,
-                color = ink,
-                fontWeight = FontWeight.Bold,
-                fontSize = if (big) 40.sp else 14.sp,
+                color = art.ink,
+                fontWeight = FontWeight.Black,
+                fontSize = if (big) 44.sp else 16.sp,
                 lineHeight = if (big) 42.sp else 16.sp,
+                letterSpacing = if (big) (-1.5).sp else (-0.3).sp,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(if (big) 24.dp else 10.dp),
+                    .padding(if (big) 22.dp else 10.dp)
+                    .background(art.field)
+                    .padding(end = 4.dp),
             )
         }
     }

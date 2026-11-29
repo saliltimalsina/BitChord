@@ -4,6 +4,7 @@ import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import com.music.bitchord.ui.prism.PrismMode
+import com.music.bitchord.ui.prism.prismArt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -609,8 +610,8 @@ private fun PrismLinkTiles(links: List<LibraryLink>, onClick: (ShelfItem) -> Uni
         links.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { link ->
-                    val colors = androidx.compose.runtime.remember(link.item.title) {
-                        com.music.bitchord.ui.prism.prismColorsFor(link.item.title + "tile")
+                    val art = androidx.compose.runtime.remember(link.item.title) {
+                        com.music.bitchord.ui.prism.prismArtFor(link.item.title)
                     }
                     val shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
                     Box(
@@ -618,17 +619,7 @@ private fun PrismLinkTiles(links: List<LibraryLink>, onClick: (ShelfItem) -> Uni
                             .weight(1f)
                             .height(92.dp)
                             .clip(shape)
-                            .background(
-                                androidx.compose.ui.graphics.Brush.linearGradient(
-                                    listOf(colors[0].copy(alpha = 0.85f), colors[3].copy(alpha = 0.85f)),
-                                ),
-                            )
-                            .background(
-                                androidx.compose.ui.graphics.Brush.verticalGradient(
-                                    listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f), androidx.compose.ui.graphics.Color.Transparent),
-                                ),
-                            )
-                            .border(0.5.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f), shape)
+                            .then(Modifier.prismArt(art))
                             .clickable { onClick(link.item) }
                             .padding(14.dp),
                     ) {
@@ -636,21 +627,21 @@ private fun PrismLinkTiles(links: List<LibraryLink>, onClick: (ShelfItem) -> Uni
                             Modifier
                                 .size(34.dp)
                                 .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f)),
+                                .background(art.ink),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (link.logo != null) {
                                 Icon(
                                     painter = painterResource(link.logo),
                                     contentDescription = null,
-                                    tint = androidx.compose.ui.graphics.Color.White,
+                                    tint = art.field,
                                     modifier = Modifier.size(18.dp),
                                 )
                             } else {
                                 Icon(
                                     imageVector = link.icon,
                                     contentDescription = null,
-                                    tint = androidx.compose.ui.graphics.Color.White,
+                                    tint = art.field,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -659,10 +650,13 @@ private fun PrismLinkTiles(links: List<LibraryLink>, onClick: (ShelfItem) -> Uni
                             text = link.item.title,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                            color = androidx.compose.ui.graphics.Color.White,
+                            color = art.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.align(Alignment.BottomStart),
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .background(art.field)
+                                .padding(end = 4.dp),
                         )
                     }
                 }

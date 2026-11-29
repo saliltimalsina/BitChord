@@ -352,7 +352,7 @@ fun ListenTogetherScreen(
                 failure = null
             },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = if (com.music.bitchord.BuildConfig.PRISM) Color.Transparent else MaterialTheme.colorScheme.background,
         ) {
             when (open) {
                 PartySheet.Create -> CreatePartySheet(

@@ -416,11 +416,14 @@ fun DetailScreen(
         mutableStateOf(if (isArtist) AppleArtistArtRepository.cached(page.browseId) else null)
     }
     // Prism: fanart.tv's logo and photo, for an artist Apple Music has no art for.
-    var fanart by remember(page.browseId) {
-        mutableStateOf(if (isArtist) FanartArtRepository.cached(page.title) else null)
+    val fanartContext = androidx.compose.ui.platform.LocalContext.current
+    var fanart by remember(page.browseId, page.title) {
+        mutableStateOf(if (isArtist) FanartArtRepository.cached(fanartContext, page.title) else null)
     }
     LaunchedEffect(page.browseId, page.title) {
-        if (isArtist && FanartArtRepository.enabled) fanart = FanartArtRepository.artFor(page.title) ?: fanart
+        if (isArtist && FanartArtRepository.enabled) {
+            fanart = FanartArtRepository.artFor(fanartContext, page.title) ?: fanart
+        }
     }
     val songsLoading = page.songs is UiState.Loading
     LaunchedEffect(page.browseId, page.title, songsLoading) {

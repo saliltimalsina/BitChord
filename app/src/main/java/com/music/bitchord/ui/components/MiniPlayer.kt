@@ -348,6 +348,12 @@ internal fun Modifier.playerDockArt(dock: PlayerDock?, corner: Dp): Modifier {
 /** The mini player's cover for a music video: 16:9 at the cover's 40dp height. */
 private val VIDEO_ART_WIDTH = 71.dp
 
+/** Prism's mini player: a thicker capsule with a larger cover. */
+private val GLASS_ART_SIZE = 48.dp
+private val GLASS_ART_CORNER = 10.dp
+private val GLASS_ROW_PADDING_VERTICAL = 9.dp
+private val GLASS_VIDEO_ART_WIDTH = 85.dp
+
 /** Frosted mini player that rides just above the floating tab bar. */
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
@@ -429,7 +435,7 @@ fun MiniPlayer(
                 .fillMaxWidth()
                 .padding(
                     horizontal = ROW_PADDING_HORIZONTAL,
-                    vertical = ROW_PADDING_VERTICAL,
+                    vertical = if (glass) GLASS_ROW_PADDING_VERTICAL else ROW_PADDING_VERTICAL,
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -437,15 +443,19 @@ fun MiniPlayer(
             // mini player does, rather than cropped into the square cover.
             val showsPicture = song.isVideo && MusicOnlyPlayback.showsPicture(song.videoId)
             val artWidth by animateDpAsState(
-                targetValue = if (showsPicture && !VideoThumbnails.square) VIDEO_ART_WIDTH else 40.dp,
+                targetValue = when {
+                    showsPicture && !VideoThumbnails.square -> if (glass) GLASS_VIDEO_ART_WIDTH else VIDEO_ART_WIDTH
+                    glass -> GLASS_ART_SIZE
+                    else -> 40.dp
+                },
                 label = "miniArtWidth",
             )
             Box(
                 modifier = Modifier
-                    .size(width = artWidth, height = 40.dp)
-                    .playerDockArt(dock, ART_CORNER)
-                    .clip(RoundedCornerShape(ART_CORNER))
-                    .thumbnailBorder(RoundedCornerShape(ART_CORNER))
+                    .size(width = artWidth, height = if (glass) GLASS_ART_SIZE else 40.dp)
+                    .playerDockArt(dock, if (glass) GLASS_ART_CORNER else ART_CORNER)
+                    .clip(RoundedCornerShape(if (glass) GLASS_ART_CORNER else ART_CORNER))
+                    .thumbnailBorder(RoundedCornerShape(if (glass) GLASS_ART_CORNER else ART_CORNER))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 MiniPlayerArtwork(song, autoMixArtwork)

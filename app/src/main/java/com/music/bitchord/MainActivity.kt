@@ -932,6 +932,17 @@ private fun BitChordApp(
     }
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
+    // Prism: fanart.tv's art for the artists a tap is likely to open — the top
+    // few artist hits of a search — fetched before the tap, so the page has it.
+    LaunchedEffect(results) {
+        if (!com.music.bitchord.data.canvas.FanartArtRepository.enabled) return@LaunchedEffect
+        val hits = (results as? UiState.Success)?.data.orEmpty()
+        hits.asSequence()
+            .mapNotNull { (it as? SearchResult.Browse)?.item }
+            .filter { it.type == BrowseType.ARTIST }
+            .take(3)
+            .forEach { com.music.bitchord.data.canvas.FanartArtRepository.prefetch(context, it.title) }
+    }
     val spotifyPlaylistResults by viewModel.spotifyPlaylistResults.collectAsStateWithLifecycle()
     val exploreState by viewModel.explore.collectAsStateWithLifecycle()
     val mixesState by viewModel.mixes.collectAsStateWithLifecycle()
@@ -2599,6 +2610,12 @@ private fun BitChordApp(
     // which album or artist page it belongs to. Fill that in while the player
     // is actually up — when the sheet is raised, so playing an album from the
     // mini player still costs nothing.
+    // Prism: the playing artist's fanart.tv art, ready before their page is opened.
+    LaunchedEffect(player.song?.artist) {
+        val credit = player.song?.artist ?: return@LaunchedEffect
+        val repo = com.music.bitchord.data.canvas.FanartArtRepository
+        if (repo.enabled) repo.prefetch(context, repo.leadArtist(credit))
+    }
     val playerShowing = showNowPlaying
     var links by remember { mutableStateOf<Song?>(null) }
     LaunchedEffect(player.song?.videoId, playerShowing) {

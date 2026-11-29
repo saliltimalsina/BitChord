@@ -189,10 +189,7 @@ fun HomeScreen(
                 contentPadding
             },
         ) {
-            // Room between the top bar's title and the first shelf.
-            if (PrismMode.enabled) item(key = "prism-top-gap") { Spacer(Modifier.height(14.dp)) }
-            // Prism's title is in the top bar; only the year story's button stays here.
-            if (title != null && (!PrismMode.enabled || replayYear != null)) {
+            if (title != null) {
                 item { HomeTitle(title, replayYear) }
             }
             if (!signedIn && onSignIn != null) {
@@ -514,7 +511,14 @@ private fun HomeTitle(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Prism names the page, as the reference does, instead of the wordmark.
-            if (!PrismMode.enabled) Icon(
+            // Prism names the page instead of showing the wordmark.
+            if (PrismMode.enabled) {
+                Text(
+                    text = "Home",
+                    style = style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            } else Icon(
                 painter = painterResource(Res.drawable.ic_logo),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onBackground,
@@ -523,7 +527,7 @@ private fun HomeTitle(
                     .aspectRatio(LOGO_ASPECT),
             )
             if (replayYear != null) {
-                if (!PrismMode.enabled) Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(14.dp))
                 ReplayYearButton(replayYear, height = logoHeight * 0.68f)
             }
         }

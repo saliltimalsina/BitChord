@@ -103,8 +103,7 @@ fun MixesScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
         ) {
-            // Prism carries the page's title in its top bar instead.
-            if (title != null && !PrismMode.enabled) {
+            if (title != null) {
                 item(key = "title") {
                     Text(
                         text = title,

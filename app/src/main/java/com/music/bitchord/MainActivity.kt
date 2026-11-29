@@ -4165,14 +4165,6 @@ private fun BitChordApp(
                     // circles over the shared gradient — no full-width pane.
                     transparentBackdrop = true,
                     artworkPageChrome = true,
-                    largeTitle = if (
-                        BuildConfig.PRISM && route == null && detail == null && selectedMoodGenre == null &&
-                        selectedTab != TAB_SEARCH
-                    ) {
-                        tabs[selectedTab].label
-                    } else {
-                        null
-                    },
                     backButtonHazeState = hazeState,
                     trailingTitle = if (detail != null && detailActiveShelf != null) detail.title else null,
                     // Search has no large in-list header to hand the title back to —

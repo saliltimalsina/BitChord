@@ -151,7 +151,7 @@ fun LibraryScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
         ) {
-            if (showTitle && !PrismMode.enabled) {
+            if (showTitle) {
                 item {
                     Text(
                         text = stringResource(Res.string.library),

@@ -83,7 +83,7 @@ fun ExploreScreen(
                 contentPadding = contentPadding,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                if (showTitle && !PrismMode.enabled) {
+                if (showTitle) {
                     item {
                         Text(
                             text = stringResource(Res.string.explore),

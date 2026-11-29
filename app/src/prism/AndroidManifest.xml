@@ -5,5 +5,40 @@
     <application
         android:label="@string/app_name"
         android:usesCleartextTraffic="true"
-        tools:replace="android:label,android:usesCleartextTraffic" />
+        tools:replace="android:label,android:usesCleartextTraffic">
+        <!-- Prism's print widgets; see widget/PrismWidgets.kt. -->
+        <receiver
+            android:name="com.music.bitchord.widget.PrismNowPlayingWidget"
+            android:exported="false"
+            android:label="Now Playing">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prism_widget_now" />
+        </receiver>
+        <receiver
+            android:name="com.music.bitchord.widget.PrismRecordWidget"
+            android:exported="false"
+            android:label="Record">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prism_widget_record" />
+        </receiver>
+        <receiver
+            android:name="com.music.bitchord.widget.PrismTapeWidget"
+            android:exported="false"
+            android:label="Mixtape">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prism_widget_tape" />
+        </receiver>
+    </application>
 </manifest>

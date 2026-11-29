@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="prism_widget_now_description">Now playing, printed: the cover in two colours, the title set heavy.</string>
+    <string name="prism_widget_record_description">The record from above, its cover as the label. Tap to play or pause.</string>
+    <string name="prism_widget_tape_description">A cassette label across your home screen.</string>
+</resources>

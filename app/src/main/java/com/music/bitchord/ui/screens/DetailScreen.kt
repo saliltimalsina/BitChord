@@ -175,6 +175,8 @@ import com.music.bitchord.ui.components.ROW_DIVIDER_INSET
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.SongRow
 import com.music.bitchord.BuildConfig
+import com.music.bitchord.data.canvas.FanartArt
+import com.music.bitchord.data.canvas.FanartArtRepository
 import com.music.bitchord.ui.prism.PrismArtistActionRow
 import com.music.bitchord.ui.prism.rememberPrismArtistLibrary
 import com.music.bitchord.ui.components.SearchPlayingBars
@@ -413,6 +415,13 @@ fun DetailScreen(
     var appleArt by remember(page.browseId) {
         mutableStateOf(if (isArtist) AppleArtistArtRepository.cached(page.browseId) else null)
     }
+    // Prism: fanart.tv's logo and photo, for an artist Apple Music has no art for.
+    var fanart by remember(page.browseId) {
+        mutableStateOf(if (isArtist) FanartArtRepository.cached(page.title) else null)
+    }
+    LaunchedEffect(page.browseId, page.title) {
+        if (isArtist && FanartArtRepository.enabled) fanart = FanartArtRepository.artFor(page.title) ?: fanart
+    }
     val songsLoading = page.songs is UiState.Loading
     LaunchedEffect(page.browseId, page.title, songsLoading) {
         if (isArtist && !songsLoading) {
@@ -451,7 +460,7 @@ fun DetailScreen(
         }
     }
     val palette = rememberArtworkPalette(
-        imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
+        imageUrl = appleArt?.heroUrl ?: fanart?.backgroundUrl ?: page.thumbnailUrl,
         keyColors = appleArt?.keyColors(),
     )
 
@@ -589,7 +598,7 @@ fun DetailScreen(
                         canvas = visibleCanvas,
                         artHeight = artHeight,
                         listState = listState,
-                        heroUrl = appleArt?.heroUrl,
+                        heroUrl = appleArt?.heroUrl ?: fanart?.backgroundUrl,
                         modifier = Modifier.matchParentSize(),
                     )
                 }
@@ -617,7 +626,7 @@ fun DetailScreen(
                 ) {
             item(key = "header") {
                 if (isArtist) {
-                    ArtistHeader(page = page, palette = palette, artHeight = artHeight, appleArt = appleArt, signature = signature)
+                    ArtistHeader(page = page, palette = palette, artHeight = artHeight, appleArt = appleArt, signature = signature, fanart = fanart)
                 } else {
                     ReleaseHeader(
                         page = page,
@@ -1451,10 +1460,12 @@ private fun ArtistHeader(
     artHeight: Dp,
     appleArt: AppleArtistArt?,
     signature: ArtistSignature?,
+    fanart: FanartArt? = null,
 ) {
     Box(Modifier.fillMaxWidth()) {
         Spacer(Modifier.fillMaxWidth().height(artHeight + HEADER_DROP - ARTIST_HEADER_LIFT))
-        val logoUrl = appleArt?.logoUrl
+        val fanartLogo = fanart?.logoUrl.takeIf { appleArt?.logoUrl == null }
+        val logoUrl = appleArt?.logoUrl ?: fanartLogo
         // Secondary provider: drawn only when Apple has no title logo.
         val signatureUrl = signature?.imageUrl.takeIf { logoUrl == null }
         val imageUrl = logoUrl ?: signatureUrl
@@ -1480,7 +1491,13 @@ private fun ArtistHeader(
             // (white paper to transparency, strokes to white); vectors are
             // tinted at draw time instead.
             val isSignatureScan = logoUrl == null && signature != null && !isSignatureSvg
-            val aspect = (if (logoUrl != null) appleArt?.logoAspect else signature?.aspect)
+            val aspect = (
+                when {
+                    fanartLogo != null -> FanartArt.LOGO_ASPECT
+                    logoUrl != null -> appleArt?.logoAspect
+                    else -> signature?.aspect
+                }
+                )
                 ?.coerceIn(0.4f, 6f) ?: 1f
             // Remembered, and at the size the URL already names: nothing about the
             // load waits on layout to decide how big to decode, and a recomposition

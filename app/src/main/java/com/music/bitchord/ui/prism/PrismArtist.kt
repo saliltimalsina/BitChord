@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Icon
@@ -267,6 +268,8 @@ fun PrismReleaseInfo(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     hasSongs: Boolean,
+    /** A device folder's "save every track to Downloads". Null hides it. */
+    onDownloadAll: (() -> Unit)? = null,
 ) {
     val haptics = rememberHaptics()
     Column(
@@ -315,6 +318,27 @@ fun PrismReleaseInfo(
             }
             if (hasSongs) {
                 Spacer(Modifier.width(12.dp))
+                if (onDownloadAll != null) {
+                    Box(
+                        Modifier
+                            .size(ROW_HEIGHT)
+                            .prismPageGlass(CircleShape)
+                            .clip(CircleShape)
+                            .clickable {
+                                haptics.play(Haptic.Tap)
+                                onDownloadAll()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Download,
+                            contentDescription = stringResource(R.string.download_all),
+                            tint = palette.onBackground,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
                 if (saved != null) {
                     Box(
                         Modifier

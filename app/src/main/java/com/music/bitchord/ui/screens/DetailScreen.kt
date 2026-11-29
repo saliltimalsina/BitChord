@@ -1185,8 +1185,9 @@ private fun ReleaseHeader(
             }
         }
 
-        if (BuildConfig.PRISM && !page.browseId.startsWith("local:")) {
+        if (BuildConfig.PRISM) {
             PrismReleaseInfo(
+                onDownloadAll = onDownloadAll,
                 title = page.title,
                 // The count is on the details line already.
                 credit = credit.replace(Regex(""",\s*\d[\d,.]*\s+\w+$"""), ""),

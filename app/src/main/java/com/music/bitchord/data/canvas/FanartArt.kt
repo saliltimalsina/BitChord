@@ -115,9 +115,16 @@ object FanartArtRepository {
     private val LEAD_SPLIT = Regex("""\s*(,|&|\bfeat\.?|\bft\.?|\bx\b|\bwith\b|•)\s*""", RegexOption.IGNORE_CASE)
 
     private suspend fun lookUp(context: Context, name: String, key: String): FanartArt? {
-        val found = runCatching {
-            val mbid = musicBrainzId(name) ?: return@runCatching null
-            fanart(mbid)
+        // MusicBrainz refuses bursts (503) from a shared connection; a refusal
+        // is worth two more tries a moment later rather than a blank header.
+        var found: Result<FanartArt?> = Result.failure(IllegalStateException("not tried"))
+        for (attempt in 0 until 3) {
+            found = runCatching {
+                val mbid = musicBrainzId(name) ?: return@runCatching null
+                fanart(mbid)
+            }
+            if (found.isSuccess) break
+            delay(1_500L * (attempt + 1))
         }
         // A network failure is tried again next time; a clean answer is kept.
         if (found.isSuccess) {

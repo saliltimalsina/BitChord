@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.prism.PrismMode
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -102,7 +103,8 @@ fun MixesScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
         ) {
-            if (title != null) {
+            // Prism carries the page's title in its top bar instead.
+            if (title != null && !PrismMode.enabled) {
                 item(key = "title") {
                     Text(
                         text = title,

@@ -1188,7 +1188,8 @@ private fun ReleaseHeader(
         if (BuildConfig.PRISM && !page.browseId.startsWith("local:")) {
             PrismReleaseInfo(
                 title = page.title,
-                credit = credit,
+                // The count is on the details line already.
+                credit = credit.replace(Regex(""",\s*\d[\d,.]*\s+\w+$"""), ""),
                 meta = meta,
                 palette = palette,
                 onCreditClick = artist?.artistId?.let { id ->

@@ -179,6 +179,12 @@ fun FrostedTopBar(
      * Root tabs have no back button there for it to collide with.
      */
     accessory: (@Composable () -> Unit)? = null,
+    /**
+     * Prism: the page's name, large and bold at the leading end, on the same
+     * line as the actions — in place of a heading inside the page that sat
+     * lower than the account photo beside it.
+     */
+    largeTitle: String? = null,
     actions: @Composable () -> Unit = {},
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
@@ -311,6 +317,19 @@ fun FrostedTopBar(
                         )
                     }
                 }
+            }
+            if (largeTitle != null && onBack == null) {
+                Text(
+                    text = largeTitle,
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = BAR_GUTTER + 2.dp, end = 120.dp),
+                )
             }
             // No wordmark at the leading end: the root tabs carry it above
             // their large heading instead (LargePageTitle in :sharedUi).

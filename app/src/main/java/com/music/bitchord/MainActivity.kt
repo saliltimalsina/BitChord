@@ -3037,11 +3037,6 @@ private fun BitChordApp(
                 .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
         ) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                // Prism: every tab sits on a slow mesh in the colours of what is
-                // playing, frosted with grain. Release and artist pages paint over it.
-                if (BuildConfig.PRISM) {
-                    PrismTabBackdrop(song = player.song, paused = showNowPlaying, modifier = Modifier.matchParentSize())
-                }
                 AnimatedContent(
                     // Whatever is on top of the back stack — see [AppNavigator].
                     targetState = when {
@@ -3112,6 +3107,13 @@ private fun BitChordApp(
                         ),
                     label = "content",
                 ) { destination ->
+                    // Prism: every page but a release sits on a slow mesh in the
+                    // colours of what is playing. Inside the page, not behind it:
+                    // the backdrop layer the glass samples paints the window colour
+                    // first, and would cover anything drawn underneath.
+                    if (BuildConfig.PRISM && destination !is AppDestination.Release) {
+                        PrismTabBackdrop(song = player.song, paused = showNowPlaying, modifier = Modifier.fillMaxSize())
+                    }
                     // Every branch below reads `destination` rather than the
                     // stack that produced it. The two are the same thing only
                     // for the page being entered: the one on its way out is
@@ -3773,10 +3775,6 @@ private fun BitChordApp(
                                             onRadio = { selectedTab = TAB_RADIO },
                                             onExplore = { selectedTab = TAB_EXPLORE },
                                         )
-                                        com.music.bitchord.ui.screens.PrismMoodShelf(
-                                            onClick = playMood,
-                                            onShowAll = { navigator.push(AppRoute.Moods) },
-                                        )
                                     }
                                 } else {
                                     null
@@ -4167,6 +4165,14 @@ private fun BitChordApp(
                     // circles over the shared gradient — no full-width pane.
                     transparentBackdrop = true,
                     artworkPageChrome = true,
+                    largeTitle = if (
+                        BuildConfig.PRISM && route == null && detail == null && selectedMoodGenre == null &&
+                        selectedTab != TAB_SEARCH
+                    ) {
+                        tabs[selectedTab].label
+                    } else {
+                        null
+                    },
                     backButtonHazeState = hazeState,
                     trailingTitle = if (detail != null && detailActiveShelf != null) detail.title else null,
                     // Search has no large in-list header to hand the title back to —

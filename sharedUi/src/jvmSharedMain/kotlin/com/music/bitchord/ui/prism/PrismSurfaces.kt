@@ -47,17 +47,20 @@ fun PrismBackdrop(
     modifier: Modifier = Modifier,
     key: Any? = null,
     /** How much of the theme background is laid over the mesh. */
-    dim: Float = 0.38f,
+    dim: Float = 0.24f,
     paused: Boolean = false,
 ) {
     val palette = remember(colors) { MeshPalette(colors.ifEmpty { PrismDefaultColors }) }
     val floor = MaterialTheme.colorScheme.background
     Box(modifier) {
+        // Held still: a full-screen mesh drifting re-blurs the page at the
+        // display's refresh rate for seconds after every song change — the
+        // lag while playing. The colours still crossfade.
         MeshGradientBackground(
             palette = palette,
             trackKey = key,
             modifier = Modifier.fillMaxSize(),
-            paused = paused,
+            paused = true,
         )
         Box(
             Modifier

@@ -13,6 +13,9 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -297,6 +300,10 @@ data class LibraryLink(val item: ShelfItem, val icon: ImageVector, val logo: Dra
  */
 @Composable
 private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Unit) {
+    if (PrismMode.enabled) {
+        PrismLinkTiles(links, onClick)
+        return
+    }
     Column(Modifier.padding(top = 4.dp, bottom = 22.dp)) {
         links.forEachIndexed { index, link ->
             Row(
@@ -586,3 +593,81 @@ private fun HomeShelf.sortedForLibrary(sort: LibrarySort): HomeShelf = when (sor
 
 /** The library feed whose cards are the account's own — see [PlaylistShelf]. */
 private const val PLAYLISTS = YtMusicRepository.PLAYLISTS_SHELF
+
+
+/**
+ * Prism's Downloads / Local Music: tiles two to a row, each lit in a gradient of
+ * its own (the same colours every time for the same name), the glyph in a glass
+ * disc and the name in bold — places to go, not rows in a list.
+ */
+@Composable
+private fun PrismLinkTiles(links: List<LibraryLink>, onClick: (ShelfItem) -> Unit) {
+    Column(
+        Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 6.dp, bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        links.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { link ->
+                    val colors = androidx.compose.runtime.remember(link.item.title) {
+                        com.music.bitchord.ui.prism.prismColorsFor(link.item.title + "tile")
+                    }
+                    val shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(92.dp)
+                            .clip(shape)
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(colors[0].copy(alpha = 0.85f), colors[3].copy(alpha = 0.85f)),
+                                ),
+                            )
+                            .background(
+                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f), androidx.compose.ui.graphics.Color.Transparent),
+                                ),
+                            )
+                            .border(0.5.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.25f), shape)
+                            .clickable { onClick(link.item) }
+                            .padding(14.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(34.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (link.logo != null) {
+                                Icon(
+                                    painter = painterResource(link.logo),
+                                    contentDescription = null,
+                                    tint = androidx.compose.ui.graphics.Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = link.icon,
+                                    contentDescription = null,
+                                    tint = androidx.compose.ui.graphics.Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Text(
+                            text = link.item.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            color = androidx.compose.ui.graphics.Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.BottomStart),
+                        )
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}

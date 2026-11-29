@@ -3,6 +3,7 @@ package com.music.bitchord.ui.components
 import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -81,7 +82,16 @@ fun SearchField(
                     // Fixed height prevents the row from growing when text is entered
                     Modifier
                         .height(46.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+                        .then(
+                            // Prism: frosted glass over the page's colours, not a grey slab.
+                            if (com.music.bitchord.ui.prism.PrismMode.enabled) {
+                                Modifier
+                                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+                                    .border(0.5.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                            } else {
+                                Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+                            },
+                        )
                 },
             )
             // Asymmetric: the magnifier is a button now and wants a real touch

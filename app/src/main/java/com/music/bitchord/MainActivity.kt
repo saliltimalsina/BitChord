@@ -3035,6 +3035,42 @@ private fun BitChordApp(
                 .snapshotBackdropSource(pageBackdrop, floor = MaterialTheme.colorScheme.background),
         ) {
             Box(Modifier.weight(1f).fillMaxHeight()) {
+                // Prism: the tabs glow faintly in the colours of what is playing,
+                // easing from song to song. Release and artist pages paint over it.
+                if (BuildConfig.PRISM) {
+                    val nowPalette = rememberArtworkPalette(imageUrl = player.song?.thumbnailUrl)
+                    val playing = player.song != null
+                    val glowA by androidx.compose.animation.animateColorAsState(
+                        if (playing) nowPalette.accent else Color.Transparent,
+                        androidx.compose.animation.core.tween(900),
+                        label = "prismGlowA",
+                    )
+                    val glowB by androidx.compose.animation.animateColorAsState(
+                        if (playing) nowPalette.wash else Color.Transparent,
+                        androidx.compose.animation.core.tween(900),
+                        label = "prismGlowB",
+                    )
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .drawBehind {
+                                drawRect(
+                                    androidx.compose.ui.graphics.Brush.radialGradient(
+                                        listOf(glowA.copy(alpha = glowA.alpha * 0.38f), Color.Transparent),
+                                        center = androidx.compose.ui.geometry.Offset(size.width * 0.1f, 0f),
+                                        radius = size.width * 1.15f,
+                                    ),
+                                )
+                                drawRect(
+                                    androidx.compose.ui.graphics.Brush.radialGradient(
+                                        listOf(glowB.copy(alpha = glowB.alpha * 0.45f), Color.Transparent),
+                                        center = androidx.compose.ui.geometry.Offset(size.width, size.height * 0.4f),
+                                        radius = size.width * 1.05f,
+                                    ),
+                                )
+                            },
+                    )
+                }
                 AnimatedContent(
                     // Whatever is on top of the back stack — see [AppNavigator].
                     targetState = when {

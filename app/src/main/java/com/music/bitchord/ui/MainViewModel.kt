@@ -1709,6 +1709,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_library.value is UiState.Success) refresh(Feed.LIBRARY)
     }
 
+    // Above init, which reads them: loadHome can reach publishSpotifyLibrary
+    // without suspending (signed out, no Spotify), before a field declared
+    // further down has been assigned.
+    /**
+     * Every playlist in the connected Spotify account, as cards that open
+     * BitChord's Spotify page: the Library's Spotify row and its Show all.
+     * Empty while Spotify isn't connected.
+     */
+    private val _spotifyLibrary = MutableStateFlow<List<ShelfItem>>(emptyList())
+    val spotifyLibrary: StateFlow<List<ShelfItem>> = _spotifyLibrary.asStateFlow()
+
+    /** Library albums kept for Your albums' Show all, which lists them all. */
+    private val _savedAlbums = MutableStateFlow<List<ShelfItem>>(emptyList())
+    val savedAlbums: StateFlow<List<ShelfItem>> = _savedAlbums.asStateFlow()
+
     init {
         viewModelScope.launch { RecentPlaylists.items.collect { refreshRecentPlaylists() } }
         startSearchPipeline()
@@ -2294,14 +2309,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /**
-     * Every playlist in the connected Spotify account, as cards that open
-     * BitChord's Spotify page: the Library's Spotify row and its Show all.
-     * Empty while Spotify isn't connected.
-     */
-    private val _spotifyLibrary = MutableStateFlow<List<ShelfItem>>(emptyList())
-    val spotifyLibrary: StateFlow<List<ShelfItem>> = _spotifyLibrary.asStateFlow()
-
     private fun publishSpotifyLibrary(playlists: List<com.music.bitchord.data.spotify.SpotifyPlaylist>, connected: Boolean) {
         if (!connected) {
             _spotifyLibrary.value = emptyList()
@@ -2332,10 +2339,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             publishSpotifyLibrary(playlists, connected = true)
         }
     }
-
-    /** Library albums kept for Your albums' Show all, which lists them all. */
-    private val _savedAlbums = MutableStateFlow<List<ShelfItem>>(emptyList())
-    val savedAlbums: StateFlow<List<ShelfItem>> = _savedAlbums.asStateFlow()
 
     /**
      * Puts the rows this app adds to Home ([loadOwnShelf]) straight after

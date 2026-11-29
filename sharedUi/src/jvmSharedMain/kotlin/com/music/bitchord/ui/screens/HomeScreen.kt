@@ -88,6 +88,7 @@ import com.music.bitchord.ui.components.recentlyPlayedSkeleton
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.components.trackColumnWidth
 import com.music.bitchord.ui.player.MeshGradientBackground
+import com.music.bitchord.ui.prism.PrismMode
 import com.music.bitchord.ui.player.MeshPalette
 
 /** How far the Listen now heading and feed sit above the shared top inset. */
@@ -202,7 +203,24 @@ fun HomeScreen(
                     )
                 }
             }
-            if (onTopPickClick != null) {
+            // Prism moves Top Picks down the page, under the lead shelf and the moods.
+            val topPicksBelow = PrismMode.enabled
+            val topPicksItem: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? =
+                if (onTopPickClick != null && !topPicks.isNullOrEmpty()) {
+                    {
+                        item(key = "top-picks") {
+                            TopPicksShelf(
+                                picks = topPicks,
+                                listenerName = listenerName,
+                                onClick = onTopPickClick,
+                                onLongPress = onTopPickLongPress,
+                            )
+                        }
+                    }
+                } else {
+                    null
+                }
+            if (onTopPickClick != null && !topPicksBelow) {
                 when {
                     !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
                         TopPicksShelf(
@@ -230,6 +248,7 @@ fun HomeScreen(
                         recentlyPlayedSkeleton()
                     }
                     itemsIndexedShelves(
+                        afterMoods = topPicksItem.takeIf { topPicksBelow },
                         shelves = state.data,
                         onMoodClick = onMoodClick,
                         onMoodsShowAll = onMoodsShowAll,
@@ -271,6 +290,8 @@ fun HomeScreen(
 /** Recents mirrors the artist page's top-tracks pager; other shelves use square cards. */
 private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     shelves: List<HomeShelf>,
+    /** Rows placed right after Find Your Mood — Prism's Top Picks. */
+    afterMoods: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
     onItemClick: (ShelfItem, String) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
@@ -283,8 +304,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     // rows this app leads with right after it (your daylist, your playlists).
     val moodAt = (1 until shelves.size).firstOrNull { !shelves[it].leading } ?: shelves.size
     shelves.forEachIndexed { index, shelf ->
-        if (index == moodAt && onMoodClick != null) {
-            item(key = "find-your-mood") { FindYourMoodShelf(onMoodClick, onMoodsShowAll) }
+        if (index == moodAt) {
+            if (onMoodClick != null) item(key = "find-your-mood") { FindYourMoodShelf(onMoodClick, onMoodsShowAll) }
+            afterMoods?.invoke(this)
         }
         item(key = shelf.title + index) {
             val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
@@ -313,8 +335,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
         }
     }
     // Every row after the lead was one of this app's own: Find Your Mood goes last.
-    if (moodAt == shelves.size && shelves.size > 1 && onMoodClick != null) {
-        item(key = "find-your-mood") { FindYourMoodShelf(onMoodClick, onMoodsShowAll) }
+    if (moodAt == shelves.size) {
+        if (shelves.size > 1 && onMoodClick != null) {
+            item(key = "find-your-mood") { FindYourMoodShelf(onMoodClick, onMoodsShowAll) }
+        }
+        afterMoods?.invoke(this)
     }
 }
 
@@ -1007,12 +1032,22 @@ internal fun ShelfCard(
                         .thumbnailBorder(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 ) {
-                    AsyncImage(
-                        model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
-                        contentDescription = null,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    // Prism: a card with no art of its own gets a gradient cover
+                    // named for it, rather than a grey square.
+                    if (PrismMode.enabled && item.thumbnailUrl.isNullOrBlank()) {
+                        com.music.bitchord.ui.prism.GradientCover(
+                            title = item.title,
+                            seed = item.browseId ?: item.title,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        AsyncImage(
+                            model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+                            contentDescription = null,
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
                 }
             }

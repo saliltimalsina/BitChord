@@ -178,6 +178,7 @@ import com.music.bitchord.BuildConfig
 import com.music.bitchord.data.canvas.FanartArt
 import com.music.bitchord.data.canvas.FanartArtRepository
 import com.music.bitchord.ui.prism.PrismArtistActionRow
+import com.music.bitchord.ui.prism.PrismReleaseInfo
 import com.music.bitchord.ui.prism.rememberPrismArtistLibrary
 import com.music.bitchord.ui.components.SearchPlayingBars
 import com.music.bitchord.ui.components.libraryGrid
@@ -210,7 +211,10 @@ private const val SLEEVE_FRACTION = 0.76f
 /** ...and of its height, so a landscape window still shows the title under it. */
 private const val SLEEVE_MAX_HEIGHT = 0.5f
 
-private val SLEEVE_SHAPE = RoundedCornerShape(12.dp)
+private val SLEEVE_SHAPE = RoundedCornerShape(if (BuildConfig.PRISM) 22.dp else 12.dp)
+
+/** Prism's sleeve: most of the page's width, as in the reference. */
+private const val PRISM_SLEEVE_FRACTION = 0.86f
 private val SLEEVE_SHADOW = 18.dp
 
 /**
@@ -575,6 +579,15 @@ fun DetailScreen(
             // bars at either end of the screen are already fading into.
             val pageColor = if (isArtist) palette.wash else palette.background
             BoxWithConstraints(Modifier.fillMaxSize().background(pageColor)) {
+                // Prism: a release's page is a slow mesh of its cover's colours.
+                if (BuildConfig.PRISM && !isArtist) {
+                    com.music.bitchord.ui.prism.PrismBackdrop(
+                        colors = listOf(palette.accent, palette.wash, palette.elevated, palette.background),
+                        key = page.browseId,
+                        dim = 0.30f,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
                 // Measured rather than read off the window. The player runs
                 // full-screen at every window size, so this page's own width in
                 // landscape is the *whole* window. Straight off that width, the ratio hands back
@@ -584,7 +597,8 @@ fun DetailScreen(
                 // math honest once the width it's fed is no longer guaranteed to be
                 // the narrow one it was written for.
                 val artHeight = (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * 0.6f)
-                val sleeveSize = (maxWidth * SLEEVE_FRACTION).coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
+                val sleeveSize = (maxWidth * if (BuildConfig.PRISM) PRISM_SLEEVE_FRACTION else SLEEVE_FRACTION)
+                    .coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
                 val fullBleedSleeve = fullBleedArtwork && maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT
                 // A folder's grid view: the same column count the Library's
                 // "Show all" grids reach at this width.
@@ -1138,7 +1152,13 @@ private fun ReleaseHeader(
             // placeholder sleeve rather than an empty square. Not shown while a
             // real one is still on its way, so a loading cover doesn't flash
             // a glyph first.
-            if (page.thumbnailUrl == null || artFailed) {
+            if (BuildConfig.PRISM && (page.thumbnailUrl == null || artFailed) && !page.browseId.startsWith("local:")) {
+                com.music.bitchord.ui.prism.GradientCover(
+                    title = page.title,
+                    seed = page.browseId,
+                    modifier = Modifier.matchParentSize().clip(SLEEVE_SHAPE),
+                )
+            } else if (page.thumbnailUrl == null || artFailed) {
                 CoverPlaceholder(
                     icon = page.placeholderIcon(),
                     base = palette.elevated,
@@ -1165,6 +1185,23 @@ private fun ReleaseHeader(
             }
         }
 
+        if (BuildConfig.PRISM && !page.browseId.startsWith("local:")) {
+            PrismReleaseInfo(
+                title = page.title,
+                credit = credit,
+                meta = meta,
+                palette = palette,
+                onCreditClick = artist?.artistId?.let { id ->
+                    onArtistClick?.let { open -> { open(id, artist.artist) } }
+                },
+                saved = page.library?.takeIf { onToggleLibrary != null }?.saved,
+                onToggleSaved = onToggleLibrary,
+                onPlay = onPlay,
+                onShuffle = onShuffle,
+                hasSongs = songs.isNotEmpty(),
+            )
+            return@Column
+        }
         Spacer(Modifier.height(20.dp))
         Text(
             text = page.title,

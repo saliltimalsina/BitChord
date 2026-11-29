@@ -254,6 +254,9 @@ internal fun PlayerScrubber(
             activeColor = ink?.active ?: Color.White.copy(alpha = 0.92f),
             inactiveColor = ink?.inactive ?: Color.White.copy(alpha = 0.26f),
             markerColor = ink?.marker ?: Color.White.copy(alpha = 0.5f),
+            // Prism: a chunkier glass bar that swells further under the finger.
+            idleHeight = if (com.music.bitchord.ui.prism.PrismMode.enabled) 10.dp else 7.dp,
+            activeHeight = if (com.music.bitchord.ui.prism.PrismMode.enabled) 18.dp else 12.dp,
         )
         Box(
             modifier = Modifier

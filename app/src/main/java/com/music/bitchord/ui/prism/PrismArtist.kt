@@ -248,3 +248,140 @@ fun rememberPrismArtistLibrary(
         .distinctBy { it.videoId }
     return UiState.Success(mine)
 }
+
+/**
+ * Prism's release header under the sleeve, as the reference lays it out: the
+ * title large and bold in the cover's own colour, the credit and the details
+ * line under it, all left-aligned; then save on the left and Shuffle and a
+ * large Play on the right, a hairline under the lot.
+ */
+@Composable
+fun PrismReleaseInfo(
+    title: String,
+    credit: String,
+    meta: String,
+    palette: ArtworkPalette,
+    onCreditClick: (() -> Unit)?,
+    saved: Boolean?,
+    onToggleSaved: (() -> Unit)?,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    hasSongs: Boolean,
+) {
+    val haptics = rememberHaptics()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 22.dp)
+            .padding(top = 22.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            color = palette.accent,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        if (credit.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = credit,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.onBackground,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = if (onCreditClick != null) {
+                    Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onCreditClick)
+                } else {
+                    Modifier
+                },
+            )
+        }
+        if (meta.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.accent.copy(alpha = 0.8f),
+                maxLines = 1,
+            )
+        }
+        if (!hasSongs) {
+            Spacer(Modifier.height(12.dp))
+            return@Column
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (saved != null) {
+                Box(
+                    Modifier
+                        .size(ROW_HEIGHT)
+                        .prismPageGlass(CircleShape)
+                        .clip(CircleShape)
+                        .clickable {
+                            haptics.play(if (saved) Haptic.ToggleOff else Haptic.ToggleOn)
+                            onToggleSaved?.invoke()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (saved) BitChordIcons.Check else BitChordIcons.Plus,
+                        contentDescription = stringResource(
+                            if (saved) R.string.remove_from_library else R.string.add_to_library,
+                        ),
+                        tint = if (saved) palette.accent else palette.onBackground,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier
+                    .size(ROW_HEIGHT)
+                    .clip(CircleShape)
+                    .clickable {
+                        haptics.play(Haptic.Resume)
+                        onShuffle()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    BitChordIcons.Shuffle,
+                    contentDescription = stringResource(R.string.shuffle),
+                    tint = palette.accent,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            val onFill = if (palette.accent.luminance() > 0.5f) Color.Black else Color.White
+            Box(
+                Modifier
+                    .size(PLAY_SIZE)
+                    .clip(CircleShape)
+                    .background(palette.accent)
+                    .liquidGlassRim(CircleShape)
+                    .clickable {
+                        haptics.play(Haptic.Resume)
+                        onPlay()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(R.string.play),
+                    tint = onFill,
+                    modifier = Modifier.size(34.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(palette.accent.copy(alpha = 0.35f)),
+        )
+    }
+}

@@ -1723,3 +1723,8 @@ private fun String?.croppedAt(width: Int, height: Int = width): String? {
         artworkAt(maxOf(width, height))
     }
 }
+
+/** Prism's Search hub shows the same Find Your Mood row Home has. */
+@Composable
+fun PrismMoodShelf(onClick: (TopPickMood, String) -> Unit, onShowAll: () -> Unit) =
+    FindYourMoodShelf(onClick, onShowAll)

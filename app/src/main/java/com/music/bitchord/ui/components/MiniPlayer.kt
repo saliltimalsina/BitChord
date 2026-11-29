@@ -60,6 +60,9 @@ import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.prism.prismGlass
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import com.music.bitchord.playback.MusicOnlyPlayback
 import com.music.bitchord.ui.player.PlayerDock
 import com.music.bitchord.ui.player.PlayerSkipGlyph
@@ -379,6 +382,8 @@ fun MiniPlayer(
     autoMixArtwork: (@Composable (String?, Modifier) -> Unit)? = null,
     /** Prism: drawn as liquid glass rather than frosted by Haze. */
     glass: Boolean = false,
+    /** Prism: how far through the track, 0 to 1, drawn as a line along the foot. */
+    progress: (() -> Float)? = null,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
@@ -425,6 +430,27 @@ fun MiniPlayer(
                 },
             )
             .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape)
+            .then(
+                if (progress != null) {
+                    val track = MaterialTheme.colorScheme.onBackground
+                    Modifier.drawWithContent {
+                        drawContent()
+                        // Read here, in draw, so the playhead moving redraws
+                        // the line alone rather than recomposing the bar.
+                        val fraction = progress().coerceIn(0f, 1f)
+                        val inset = size.height / 2f
+                        val y = size.height - 2.5.dp.toPx()
+                        val width = size.width - inset * 2
+                        val stroke = 2.5.dp.toPx()
+                        drawLine(track.copy(alpha = 0.18f), Offset(inset, y), Offset(inset + width, y), stroke, StrokeCap.Round)
+                        if (fraction > 0f) {
+                            drawLine(track.copy(alpha = 0.85f), Offset(inset, y), Offset(inset + width * fraction, y), stroke, StrokeCap.Round)
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
             // Deliberately silent: the whole bar is the target, so it catches
             // stray taps meant for the page behind it, and the sheet rising is
             // its own confirmation. The glyphs on it still buzz.

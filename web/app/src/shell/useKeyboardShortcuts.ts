@@ -2,12 +2,21 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
+import { nextVolumeFromWheel } from './wheelVolume';
 
 /** Typing in a field shouldn't trigger the player. */
 function typing(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null;
   if (!element) return false;
-  return element.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName);
+  return Boolean(element.isContentEditable || (typeof element.tagName === 'string' && /^(INPUT|TEXTAREA|SELECT)$/.test(element.tagName)));
+}
+
+function closestMatch(target: EventTarget | null, selector: string): boolean {
+  return typeof (target as Element | null)?.closest === 'function' && Boolean((target as Element).closest(selector));
+}
+
+function inBlockingControl(target: EventTarget | null): boolean {
+  return closestMatch(target, '[role="menu"], [role="alertdialog"]');
 }
 
 function focusSearch(navigate: ReturnType<typeof useNavigate>) {
@@ -25,10 +34,15 @@ function focusSearch(navigate: ReturnType<typeof useNavigate>) {
 }
 
 /**
- * The web player's shortcuts, which BitChord matches (report §8): Space
- * play/pause; ⌘/Ctrl+→ / ← next/previous; ⌘/Ctrl+↑ / ↓ volume; ⌘/Ctrl+F or
- * "/" focuses search; ⌘/Ctrl+K opens the quick search; F the full-screen player;
- * Esc closes the full-screen player, else the side panel; ? shows them all.
+ * Universal keyboard shortcuts across the app:
+ * - Space: play/pause (even when controls/buttons are focused, outside typing/menus)
+ * - F: toggle full-screen player; ⌘/Ctrl+F or "/": focus search
+ * - M: toggle mute
+ * - L: toggle Lyrics panel (or Lyrics tab when full-screen)
+ * - ↑ / ↓ (and ⌘/Ctrl+↑/↓): volume up / down
+ * - ⌘/Ctrl+→ / ←: next / previous track
+ * - Esc: close full-screen player, else side panel
+ * - ⌘/Ctrl+K: quick search; ?: the shortcut sheet
  * Listed for the ? sheet in shortcuts.ts: add new ones there too.
  */
 export function useKeyboardShortcuts() {
@@ -38,29 +52,23 @@ export function useKeyboardShortcuts() {
       if (event.defaultPrevented || event.altKey) return;
       const player = usePlayer.getState();
       const command = event.metaKey || event.ctrlKey;
+      const key = event.key.toLowerCase();
 
-      if (command && (event.key === 'k' || event.key === 'K')) {
+      if (command && key === 'k') {
         event.preventDefault();
         const ui = useUi.getState();
         return ui.setPaletteOpen(!ui.paletteOpen);
       }
-      if (command && (event.key === 'f' || event.key === 'F')) {
+      if (command && key === 'f') {
         event.preventDefault();
         return focusSearch(navigate);
       }
       if (typing(event.target)) return;
 
-      if (event.key === ' ' && !command) {
-        // A focused button already answers Space itself.
-        if ((event.target as HTMLElement | null)?.closest('button, a, [role="slider"]')) return;
+      if ((event.key === ' ' || event.code === 'Space') && !command && !event.shiftKey) {
+        if (inBlockingControl(event.target)) return;
         event.preventDefault();
         return player.togglePlay();
-      }
-      if ((event.key === 'f' || event.key === 'F') && !command && !event.shiftKey) {
-        const ui = useUi.getState();
-        if (!player.nowPlaying) return;
-        event.preventDefault();
-        return ui.setFullScreen(!ui.fullScreen);
       }
       if (event.key === '?' && !command) {
         event.preventDefault();
@@ -74,11 +82,46 @@ export function useKeyboardShortcuts() {
       if (event.key === 'Escape') {
         const ui = useUi.getState();
         // A menu or dialog over the player closes first, on its own.
-        if ((event.target as HTMLElement | null)?.closest('[role="menu"], [role="dialog"]:not([data-full-screen])')) return;
+        if (closestMatch(event.target, '[role="menu"], [role="dialog"]:not([data-full-screen])')) return;
         if (ui.fullScreen) ui.setFullScreen(false);
         else if (ui.sidePanel) ui.closeSidePanel();
         return;
       }
+
+      if (!command && !event.shiftKey) {
+        if (key === 'm') {
+          if (inBlockingControl(event.target)) return;
+          event.preventDefault();
+          useUi.getState().revealVolume();
+          return player.toggleMute();
+        }
+        if (key === 'f') {
+          if (closestMatch(event.target, '[role="menu"], [role="dialog"]:not([data-full-screen]), [role="alertdialog"]')) return;
+          const ui = useUi.getState();
+          if (!player.nowPlaying && !ui.fullScreen) return;
+          event.preventDefault();
+          return ui.setFullScreen(!ui.fullScreen);
+        }
+        if (key === 'l') {
+          if (closestMatch(event.target, '[role="menu"], [role="dialog"]:not([data-full-screen]), [role="alertdialog"]')) return;
+          const ui = useUi.getState();
+          event.preventDefault();
+          if (ui.fullScreen) {
+            return ui.setFullScreenPanel(ui.fullScreenPanel === 'lyrics' ? null : 'lyrics');
+          }
+          return ui.toggleSidePanel('lyrics');
+        }
+      }
+
+      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.shiftKey) {
+        if (closestMatch(event.target, '[role="menu"], [role="listbox"], [role="combobox"], [role="slider"], [role="alertdialog"]')) {
+          if (!command) return;
+        }
+        event.preventDefault();
+        useUi.getState().revealVolume();
+        return player.setVolume(nextVolumeFromWheel(player.volume, event.key === 'ArrowUp' ? -1 : 1));
+      }
+
       if (!command) return;
       switch (event.key) {
         case 'ArrowRight':
@@ -87,15 +130,24 @@ export function useKeyboardShortcuts() {
         case 'ArrowLeft':
           event.preventDefault();
           return player.previous();
-        case 'ArrowUp':
-          event.preventDefault();
-          return player.setVolume(player.volume + 0.1);
-        case 'ArrowDown':
-          event.preventDefault();
-          return player.setVolume(player.volume - 0.1);
       }
     };
+
+    // Suppress native Space button activation on keyup when Space is handled as global play/pause.
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      if (event.key !== ' ' && event.code !== 'Space') return;
+      if (typing(event.target) || inBlockingControl(event.target)) return;
+      if (closestMatch(event.target, 'button, a, [role="button"], [role="slider"]')) {
+        event.preventDefault();
+      }
+    };
+
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [navigate]);
 }

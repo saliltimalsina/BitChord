@@ -7,7 +7,7 @@ export function downloadUrl(name: string): string {
   return new URL(encodeURIComponent(name), new URL(config.extensionManifestUrl, location.origin)).toString();
 }
 
-/** What `pnpm package` last published next to the zips (web/extension/scripts/publish-to-site.mjs). */
+/** What `pnpm package` last published next to the zips (extension/scripts/publish-to-site.mjs). */
 export interface PublishedExtension {
   version: string;
   builtAt: string;

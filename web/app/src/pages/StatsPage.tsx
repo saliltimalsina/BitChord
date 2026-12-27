@@ -41,7 +41,7 @@ export default function StatsPage() {
   return (
     <>
       <PageHeader title="Listening Stats" />
-      <div className="mx-(--body-gutter) mb-12 flex flex-col gap-7">
+      <div className="mx-(--body-gutter) mt-4 mb-12 flex flex-col gap-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex gap-1 rounded-pill bg-quinary p-1" role="group" aria-label="Time range">
             {STATS_RANGES.map((option) => (

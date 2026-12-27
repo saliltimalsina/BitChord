@@ -2,7 +2,7 @@
 
 Measured on music.apple.com on 2026-10-15, in Chromium, in dark appearance (`prefers-color-scheme: dark`). Values were taken with `getComputedStyle` at a 1440×900 viewport unless a row says otherwise. The `:root` tokens come from Apple's own stylesheet (`/assets/index~*.css`; the track-list rules are in a lazily loaded `List~*.css`).
 
-Apple's CSS is not copied into this repo. This file records measurements, which are facts, and `web/app/src/styles/tokens.css` is written from them.
+Apple's CSS is not copied into this repo. This file records measurements, which are facts, and `app/src/styles/tokens.css` is written from them.
 
 **Where the site differs from the build prompt.** The prompt (written earlier) describes a player bar across the top and a search field in the sidebar. The live site has since been redesigned ("Liquid Glass"):
 

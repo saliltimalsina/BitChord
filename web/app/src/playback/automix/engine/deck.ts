@@ -11,6 +11,7 @@
 // pitch-preserving playbackRate, or by a seek when it is far off.
 import { ThreeBandEQ } from './eq';
 import { Timeline } from './timeline';
+import { audioState, trace } from './trace';
 
 export interface LoadedTrackMeta {
   fileKey: string;
@@ -48,6 +49,9 @@ const SERVO_MS = 40;
  */
 export class Deck {
   readonly eq: ThreeBandEQ;
+  /** BitChord: the element's own output, so a stage can sit between it and the EQ. */
+  private readonly source: MediaElementAudioSourceNode;
+  private insert: AudioNode | null = null;
   readonly gain: GainNode;
   /** The player's plain-crossfade share and nothing else; AutoMix never touches it. */
   readonly fader: GainNode;
@@ -86,9 +90,20 @@ export class Deck {
       highpass: new BiquadFilterNode(ctx, { type: 'highpass', frequency: 20, Q: 0.7 }),
       lowpass: new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000, Q: 0.7 }),
     };
-    ctx.createMediaElementSource(audio).connect(this.eq.input);
+    this.source = ctx.createMediaElementSource(audio);
+    this.source.connect(this.eq.input);
     this.eq.output.connect(this.sweep.highpass).connect(this.sweep.lowpass).connect(this.gain).connect(this.fader).connect(destination);
     audio.preservesPitch = true;
+  }
+
+  /** BitChord: puts [node] (Karaoke's cut) between the element and the EQ, or takes it out with null. */
+  setInsert(node: AudioNode | null): void {
+    if (node === this.insert) return;
+    this.source.disconnect();
+    this.insert?.disconnect();
+    this.insert = node;
+    if (node) this.source.connect(node).connect(this.eq.input);
+    else this.source.connect(this.eq.input);
   }
 
   get durationSec(): number {
@@ -167,6 +182,7 @@ export class Deck {
   lock(leader: Deck | null = null): void {
     this.leader = leader;
     this.locked = true;
+    this.seekingUntil = 0;
     this.errors = [];
     this.ensureTimer();
   }
@@ -184,6 +200,8 @@ export class Deck {
     this.pending = [];
     this.locked = false;
     this.leader = null;
+    this.seekingUntil = 0;
+    this.errors = [];
     this.timeline.clear();
     const now = this.ctx.currentTime;
     this.gain.gain.cancelScheduledValues(now);
@@ -254,6 +272,7 @@ export class Deck {
     audio.playbackRate = change.rate;
     if (audio.paused) {
       const target = Math.max(0, change.input + Math.max(0, now + this.latencySec - change.output) * change.rate);
+      trace(`deck ${this.id} start: output=${change.output.toFixed(2)} input=${change.input.toFixed(2)} now=${now.toFixed(2)} rate=${change.rate.toFixed(3)} target=${target.toFixed(2)}`, audioState(audio));
       if (Math.abs(audio.currentTime - target) > 0.02) audio.currentTime = target;
       const asked = this.ctx.currentTime;
       const started = () => {
@@ -262,6 +281,7 @@ export class Deck {
         if (took > 0 && took < 1) this.latencySec = this.latencySec * 0.5 + took * 0.5;
       };
       audio.addEventListener('playing', started, { once: true });
+      audio.muted = false;
       void audio.play().catch(() => {});
     }
   }
@@ -286,8 +306,15 @@ export class Deck {
     if (expected === null || !this.timeline.activeAt(at) || audio.paused || audio.seeking || now < this.seekingUntil) return;
     const error = audio.currentTime - expected;
     if (Math.abs(error) > SEEK_ERROR_SEC) {
-      audio.currentTime = expected + this.latencySec * rate;
-      this.seekingUntil = now + 0.3;
+      const target = expected + this.latencySec * rate;
+      trace(
+        `deck ${this.id} SERVO SEEK: expected=${expected.toFixed(2)} current=${audio.currentTime.toFixed(2)} error=${error.toFixed(2)} target=${target.toFixed(2)}`,
+        audioState(audio),
+        new Error().stack,
+      );
+      audio.playbackRate = rate;
+      audio.currentTime = target;
+      this.seekingUntil = now + 0.6;
       this.errors = [];
       return;
     }
@@ -296,9 +323,9 @@ export class Deck {
     this.errors.push(error);
     if (this.errors.length > 5) this.errors.shift();
     const smoothed = [...this.errors].sort((a, b) => a - b)[this.errors.length >> 1]!;
-    // While the deck is still quiet (an incoming track's first bars) it may
-    // be pulled harder: nobody hears a 10% nudge at -20 dB.
-    const limit = this.gain.gain.value < 0.3 ? MAX_QUIET_NUDGE : MAX_NUDGE;
+    // While following quietly at the start of a blend, allow a wider nudge;
+    // once unfollowed/settling or louder, cap strictly to MAX_NUDGE to avoid WSOLA warble.
+    const limit = this.leader !== null && this.gain.gain.value < 0.3 ? MAX_QUIET_NUDGE : MAX_NUDGE;
     const nudge = Math.abs(smoothed) < DEADBAND_SEC ? 0 : Math.max(-limit, Math.min(limit, -smoothed * SERVO_GAIN * (limit / MAX_NUDGE)));
     const want = rate * (1 + nudge);
     if (Math.abs(audio.playbackRate - want) > 0.0015) audio.playbackRate = want;

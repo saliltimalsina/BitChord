@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import { useParams } from 'react-router';
+import { AlbumActions, useTrackListControls } from '@/components/music/AlbumActions';
 import { DetailHeader } from '@/components/music/DetailHeader';
 import { playList, shuffleList } from '@/components/music/play';
 import { Shelves } from '@/components/music/ShelfView';
@@ -29,35 +31,75 @@ export default function AlbumPage() {
   );
   const motion = useAlbumMotion(album.data?.title, album.data?.artists.map((a) => a.name).join(', '));
 
+  const data = album.data;
+  const numberedTracks = useMemo(
+    () => (data?.tracks ?? []).map((track, i) => (track.index != null ? track : { ...track, index: i + 1 })),
+    [data?.tracks],
+  );
+  const controls = useTrackListControls(numberedTracks);
+
   if (missing) return <NeedsExtension />;
   if (album.isError) return <LoadError error={album.error} onRetry={() => void album.refetch()} />;
-  if (!album.data) return <AlbumSkeleton />;
+  if (!data) return <AlbumSkeleton />;
 
-  const data = album.data;
   const artists = data.artists.map((a) => a.name).join(', ');
-  const tracks = data.tracks;
   // Album tracks carry no artist or artwork of their own; the queue credits the album's.
   const context = {
     source: { title: data.title, type: 'album' as const, id: data.id, playlistId: data.playlistId },
     fallbackArtwork: data.thumbnail,
     fallbackArtists: data.artists,
   };
+
   return (
     <>
       <DetailHeader
         info={data}
-        canPlay={tracks.length > 0}
-        motion={motion}
-        onPlay={() => playList(tracks, 0, context)}
-        onShuffle={() => shuffleList(tracks, context)}
-      />
-      <TrackList
-        tracks={tracks}
-        variant="album"
-        fallbackArtwork={data.thumbnail}
-        fallbackArtists={data.artists}
         source={context.source}
+        canPlay={controls.sortedTracks.length > 0}
+        motion={motion}
+        onPlay={() => playList(controls.sortedTracks, 0, context)}
+        onShuffle={() => shuffleList(controls.sortedTracks, context)}
+        rightActions={
+          <AlbumActions
+            albumId={data.id}
+            albumTitle={data.title}
+            tracks={controls.sortedTracks}
+            context={context}
+            sort={controls.sortOrder}
+            onChangeSort={controls.setSortOrder}
+            searchOpen={controls.searchOpen}
+            searchQuery={controls.searchQuery}
+            matchCount={controls.visibleTracks.length}
+            totalCount={controls.sortedTracks.length}
+            onOpenSearch={controls.openSearch}
+            onSearchChange={controls.setSearchQuery}
+            onCloseSearch={controls.closeSearch}
+          />
+        }
       />
+      {controls.visibleTracks.length > 0 ? (
+        <TrackList
+          tracks={controls.visibleTracks}
+          variant="album"
+          fallbackArtwork={data.thumbnail}
+          fallbackArtists={data.artists}
+          source={context.source}
+          onPlayTrack={
+            controls.normalizedQuery
+              ? (track) => {
+                  const index = controls.playableTracks.findIndex(
+                    (candidate) => candidate.videoId === track.videoId && candidate.index === track.index,
+                  );
+                  playList(controls.playableTracks, Math.max(0, index), context);
+                }
+              : undefined
+          }
+        />
+      ) : (
+        <div className="mx-(--body-gutter) py-10 text-center type-body text-secondary">
+          No songs matching “{controls.searchQuery.trim()}”
+        </div>
+      )}
       <footer className={detailFooter}>
         <p>{data.subtitle}</p>
         <p>{data.meta}</p>

@@ -2,13 +2,14 @@ import type { YTMusic, YTNodes } from 'youtubei.js/web';
 import type { Candidate } from '@/playback/queue/builder';
 import { getInnertube, getMusicClient, getSignedInnertube } from '@/playback/youtube/innertube';
 import { isExactArtistMatch, normalizedArtistName } from '@/lib/artistCredits';
+import { best, queries, type MatchTarget } from '@/data/match/trackMatcher';
 import { LIBRARY_SECTIONS, LIKED_MUSIC_PLAYLIST, type LibrarySection } from './library';
 import {
   mapAlbum,
   mapArtist,
   mapBrowse,
   mapCategories,
-  mapHome,
+  mapHomeResponse,
   mapPlaylist,
   mapPlaylistTracks,
   mapSearch,
@@ -31,6 +32,7 @@ import type {
   Suggestions,
   Track,
 } from './types';
+import { statedMusicVideoTypes, statedVideo } from './videoType';
 
 // The browse pages' requests, through YouTube.js's music namespace (prompt
 // §5.1). Each returns a view model; continuations are passed back as opaque
@@ -56,16 +58,21 @@ async function orEnd<T>(nextPage: () => Promise<Paged<T>>, empty: T): Promise<Pa
   }
 }
 
-function homePage(feed: YTMusic.HomeFeed): Paged<Shelf[]> {
+async function homeBrowse(
+  yt: Awaited<ReturnType<typeof getMusicClient>>,
+  args: { browseId: 'FEmusic_home' } | { continuation: string },
+): Promise<Paged<Shelf[]>> {
+  const response = await yt.actions.execute('/browse', { ...args, client: 'YTMUSIC', parse: true });
+  const { shelves, continuation } = mapHomeResponse(response);
   return {
-    data: mapHome(feed),
-    next: feed.has_continuation ? () => orEnd(async () => homePage(await feed.getContinuation()), []) : null,
+    data: shelves,
+    next: continuation ? () => orEnd(() => homeBrowse(yt, { continuation }), []) : null,
   };
 }
 
 export async function fetchHome(): Promise<Paged<Shelf[]>> {
   const yt = await getMusicClient();
-  return homePage(await yt.music.getHomeFeed());
+  return homeBrowse(yt, { browseId: 'FEmusic_home' });
 }
 
 /** The New page: YouTube Music's Explore, minus its podcast and mood carousels (mappers drop those). */
@@ -94,12 +101,19 @@ export async function searchSongs(query: string): Promise<Track[]> {
   return mapPlaylistTracks((shelf as { contents?: readonly unknown[] } | undefined)?.contents ?? []);
 }
 
-/** YouTube Music's Videos shelf for [query]: a match's second chance, for a release that is only a video. */
+/** YouTube Music's Videos shelf for [query]: what a song's music video is chosen from when YouTube pairs none. */
 export async function searchVideos(query: string): Promise<Track[]> {
   const yt = await getMusicClient();
   const search = await yt.music.search(query, { type: 'video' });
   const shelf = search.videos ?? search.contents?.find((c) => c.type === 'MusicShelf');
   return mapPlaylistTracks((shelf as { contents?: readonly unknown[] } | undefined)?.contents ?? []);
+}
+
+/** The raw watch-queue (`next`) response for [videoId], signed in when the user is. */
+export async function fetchWatchNext(videoId: string, signedIn: boolean): Promise<unknown> {
+  const yt = signedIn ? await getSignedInnertube() : await getMusicClient();
+  const response = await yt.actions.execute('/next', { videoId, client: 'YTMUSIC', parse: false });
+  return response.data;
 }
 
 export async function fetchSuggestions(input: string): Promise<Suggestions> {
@@ -179,10 +193,10 @@ export async function fetchBrowse({ browseId, params }: BrowseLink): Promise<Bro
 
 // ---- Signed in (prompt §5.3) ------------------------------------------------------
 
-type Raw = Record<string, unknown>;
+export type Raw = Record<string, unknown>;
 
 /** Every object stored under [key], anywhere inside a raw response. */
-function collect(root: unknown, key: string, out: Raw[] = []): Raw[] {
+export function collect(root: unknown, key: string, out: Raw[] = []): Raw[] {
   if (Array.isArray(root)) for (const item of root) collect(item, key, out);
   else if (root && typeof root === 'object') {
     for (const [k, v] of Object.entries(root)) {
@@ -193,7 +207,7 @@ function collect(root: unknown, key: string, out: Raw[] = []): Raw[] {
   return out;
 }
 
-function runsText(node: unknown): string {
+export function runsText(node: unknown): string {
   const n = node as { runs?: { text?: string }[]; simpleText?: string } | undefined;
   return n?.runs?.map((r) => r.text ?? '').join('') ?? n?.simpleText ?? '';
 }
@@ -284,6 +298,30 @@ export async function setTrackLiked(videoId: string, liked: boolean): Promise<vo
   await yt.actions.execute(liked ? '/like/like' : '/like/removelike', { target: { videoId }, client: 'YTMUSIC' });
 }
 
+/** Dislikes a track (YouTube Music then keeps it out of radios and mixes) or takes the dislike back. */
+export async function setTrackDisliked(videoId: string, disliked: boolean): Promise<void> {
+  const yt = await getSignedInnertube();
+  await yt.actions.execute(disliked ? '/like/dislike' : '/like/removelike', { target: { videoId }, client: 'YTMUSIC' });
+}
+
+/** Takes one entry out of an editable playlist, by the entry id its row's menu named. */
+export async function removeFromPlaylist(playlistId: string, videoId: string, setVideoId: string): Promise<void> {
+  const yt = await getSignedInnertube();
+  await yt.actions.execute('/browse/edit_playlist', {
+    playlistId: playlistId.replace(/^VL/, ''),
+    actions: [{ action: 'ACTION_REMOVE_VIDEO', setVideoId, removedVideoId: videoId }],
+    client: 'YTMUSIC',
+  });
+}
+
+/** Removes a row from the account's listening history (its menu's feedback token). */
+export async function removeFromHistory(feedbackToken: string): Promise<void> {
+  const yt = await getSignedInnertube();
+  const response = await yt.actions.execute('/feedback', { feedbackTokens: [feedbackToken], client: 'YTMUSIC' });
+  const results = (response.data as { feedbackResponses?: { isProcessed?: boolean }[] })?.feedbackResponses;
+  if (results && !results.some((r) => r.isProcessed)) throw new Error('YouTube didn’t take the removal');
+}
+
 /** Adds an album or playlist to the library, or removes it: YouTube saves both by liking the list. */
 export async function setListSaved(playlistId: string, saved: boolean): Promise<void> {
   const yt = await getSignedInnertube();
@@ -314,10 +352,12 @@ export async function fetchPlaylistOptions(videoId: string): Promise<PlaylistOpt
 
 /** Adds one song, or several in a single request (one action each, in order). */
 export async function addToPlaylist(playlistId: string, videoIds: string | readonly string[]): Promise<void> {
+  const ids = (typeof videoIds === 'string' ? [videoIds] : videoIds).filter(Boolean);
+  if (ids.length === 0) return;
   const yt = await getSignedInnertube();
   await yt.actions.execute('/browse/edit_playlist', {
     playlistId: playlistId.replace(/^VL/, ''),
-    actions: (typeof videoIds === 'string' ? [videoIds] : videoIds).map((videoId) => ({
+    actions: ids.map((videoId) => ({
       action: 'ACTION_ADD_VIDEO',
       addedVideoId: videoId,
       dedupeOption: 'DEDUPE_OPTION_SKIP',
@@ -382,7 +422,7 @@ export function continuationToken(node: unknown): string | null {
  * Removing needs each row's own id, which the parsed pages don't carry: they
  * are read from YouTube's answers, page by page, until every song turns up.
  */
-export async function removeFromPlaylist(playlistId: string, videoIds: string | readonly string[]): Promise<void> {
+export async function removeSongsFromPlaylist(playlistId: string, videoIds: string | readonly string[]): Promise<void> {
   const wanted = typeof videoIds === 'string' ? [videoIds] : [...videoIds];
   const yt = await getSignedInnertube();
   const found: { setVideoId: string; videoId: string }[] = [];
@@ -489,9 +529,10 @@ export async function createPlaylist(title: string, videoIds: string[], descript
  * seeded on a video id is all videos; one seeded on a song is mostly songs.)
  */
 function isMusicVideo(item: YTNodes.PlaylistPanelVideo): boolean {
-  const type = (item.endpoint?.payload as { watchEndpointMusicSupportedConfigs?: { watchEndpointMusicConfig?: { musicVideoType?: string } } } | undefined)
-    ?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType;
-  return type !== undefined ? type !== 'MUSIC_VIDEO_TYPE_ATV' : !item.album;
+  const types = statedMusicVideoTypes(item);
+  // OMV/UGC/ATV say outright; any other stated type (PODCAST_EPISODE, OFFICIAL_SOURCE_MUSIC,
+  // ones still to come) is not the catalogue song, so it counts as a video, as it always did.
+  return statedVideo(types) ?? (types.length ? true : !item.album);
 }
 
 /** A station, and which cut it was seeded on: a music video's station is built from music videos. */
@@ -539,6 +580,7 @@ function panelCandidate(raw: Raw, wantVideo = false): Candidate | null {
   const item = panelVideos.find((c) => isMusicVideo(c) === wantVideo) ?? panelVideos[0];
   if (!item?.video_id) return null;
   const thumbs = [...(item.thumbnail ?? [])].sort((a, b) => b.width - a.width);
+  const video = isMusicVideo(item);
   return {
     track: {
       videoId: item.video_id,
@@ -550,8 +592,9 @@ function panelCandidate(raw: Raw, wantVideo = false): Candidate | null {
       thumbnail: thumbs[0]?.url ?? null,
       index: null,
       plays: null,
+      video,
     },
-    isVideo: isMusicVideo(item),
+    isVideo: video,
   };
 }
 
@@ -571,6 +614,77 @@ export async function fetchTrackLinks(videoId: string): Promise<Track | null> {
 }
 
 /**
+ * The catalogue (audio) cut of a music video, if one can be found: first the
+ * version YouTube Music pairs with it (the Song/Video switch), then a search
+ * fallback for videos YouTube offers no pair for. Returns null when nothing
+ * credible turns up, so the video plays as itself.
+ */
+export async function fetchAudioVersion(videoId: string): Promise<Track | null> {
+  const yt = await getMusicClient();
+
+  // 1. The paired version (YouTube's own Song/Video switch).
+  try {
+    const panel = await yt.music.getUpNext(videoId, true);
+    const row = (panel.contents as unknown as Raw[]).find((raw) => panelCuts(raw).some((cut) => cut.video_id === videoId));
+    const cut = row ? panelCandidate(row, false) : null;
+    if (cut && cut.track.videoId !== videoId && !cut.isVideo) return cut.track;
+  } catch {
+    // Fall through to the search.
+  }
+
+  // 2. Search fallback: ask YouTube Music for songs matching this recording.
+  // The video's own metadata is the query; every candidate is audio-only
+  // (searchSongs filters to type 'song').
+  try {
+    // Recover the video's metadata from its watch-queue entry (automix off,
+    // which still names the title and artists).
+    const panel = await yt.music.getUpNext(videoId, false);
+    const row = (panel.contents as unknown as Raw[]).find((raw) => panelCuts(raw).some((cut) => cut.video_id === videoId));
+    const videoTrack = row ? panelCandidate(row, true)?.track : null;
+    const seed: Track = videoTrack ?? {
+      videoId,
+      title: '',
+      artists: [],
+      album: null,
+      durationSec: null,
+      explicit: false,
+      thumbnail: null,
+      index: null,
+      plays: null,
+    };
+    if (!seed.title) return null;
+
+    const target: MatchTarget = {
+      title: seed.title,
+      artist: seed.artists.map((a) => a.name).join(', '),
+      durationSec: seed.durationSec,
+      album: seed.album?.name ?? null,
+      isVideo: true,
+    };
+    const queriesList = queries(target);
+    for (const q of queriesList) {
+      const candidates = await searchSongs(q);
+      const candObjs = candidates.map((t) => ({
+        title: t.title,
+        artist: t.artists.map((a) => a.name).join(', '),
+        durationSec: t.durationSec,
+        album: t.album?.name ?? null,
+        explicit: t.explicit,
+      }));
+      const match = best(candObjs, target);
+      if (match) {
+        const idx = candObjs.indexOf(match);
+        const found = idx >= 0 ? candidates[idx] : undefined;
+        if (found && found.videoId !== videoId) return found;
+      }
+    }
+  } catch {
+    // Give up: the video plays as itself.
+  }
+  return null;
+}
+
+/**
  * The page of the artist called exactly [name] (YtMusicRepository.findArtistPageId):
  * a name is not an identity, so only a result that answers to it exactly is
  * opened, never the nearest one.
@@ -579,4 +693,13 @@ export async function findArtistPageId(name: string): Promise<string | null> {
   if (!normalizedArtistName(name)) return null;
   const results = await fetchSearch(name);
   return [...results.top, ...results.artists].find((item) => item.kind === 'artist' && isExactArtistMatch(item.title, name))?.id ?? null;
+}
+
+/**
+ * Reads the signed-in account's most recently played track from YouTube Music
+ * history (`FEmusic_history`) using the same signed InnerTube path as Recently Played.
+ */
+export async function fetchLastPlayedFromYouTube(): Promise<Track | null> {
+  const { data } = await fetchLibrary('recent');
+  return data.tracks[0] ?? null;
 }

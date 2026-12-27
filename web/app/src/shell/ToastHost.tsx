@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { TOAST_ACTION_MS, TOAST_MS, useToasts } from '@/state/toasts';
 
+const actionClass = 'flex-none rounded-[6px] px-2 py-0.5 type-body-emphasized text-key hover:bg-quinary';
+
 /**
  * The toast above the floating player, centred over the page (not the
  * sidebar). It stays while hovered, and the live region is always mounted so
@@ -14,7 +16,7 @@ export function ToastHost() {
 
   useEffect(() => {
     if (!current || hovered) return;
-    const timer = window.setTimeout(() => dismiss(current.id), current.action ? TOAST_ACTION_MS : TOAST_MS);
+    const timer = window.setTimeout(() => dismiss(current.id), current.ms ?? (current.action ? TOAST_ACTION_MS : TOAST_MS));
     return () => window.clearTimeout(timer);
   }, [current, hovered, dismiss]);
 
@@ -32,10 +34,20 @@ export function ToastHost() {
           onMouseLeave={() => setHovered(false)}
         >
           <span className={`min-w-0 truncate type-body ${current.error ? 'text-destructive' : 'text-primary'}`}>{current.message}</span>
-          {current.action ? (
+          {current.action && 'run' in current.action ? (
+            <button
+              className={actionClass}
+              onClick={() => {
+                if (current.action && 'run' in current.action) current.action.run();
+                dismiss(current.id);
+              }}
+            >
+              {current.action.label}
+            </button>
+          ) : current.action ? (
             <Link
               to={current.action.href}
-              className="flex-none rounded-[6px] px-2 py-0.5 type-body-emphasized text-key hover:bg-quinary"
+              className={actionClass}
               onClick={() => dismiss(current.id)}
             >
               {current.action.label}

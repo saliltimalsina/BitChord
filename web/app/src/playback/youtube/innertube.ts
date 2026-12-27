@@ -7,7 +7,7 @@ import { trackLog } from '../trackLog';
  * The page's YouTube.js instance, created on first use (YouTube.js is large,
  * prompt §3). All of its requests leave from the browser itself; the
  * extension's declarativeNetRequest rules supply the YouTube headers
- * (web/extension/lib/rules.ts).
+ * (extension/lib/rules.ts).
  */
 let instance: Promise<Innertube> | null = null;
 
@@ -104,7 +104,7 @@ const YOUTUBE_HOSTS = new Set(['music.youtube.com', 'www.youtube.com', 'youtube.
 const SAFELISTED = new Set(['accept', 'accept-language', 'content-language']);
 
 /**
- * youtubei answers CORS preflights with 400 (measured; web/fixtures/README.md),
+ * youtubei answers CORS preflights with 400 (measured; fixtures/README.md),
  * so InnerTube calls must be "simple" requests: a text/plain body and no
  * custom headers. youtubei parses the JSON body regardless of the declared
  * type, and everything the dropped headers carried (client name and version,

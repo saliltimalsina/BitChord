@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 
 // The development extension's id, pinned by its manifest `key`
-// (web/extension/dev-key/). Read at build time so the page can message it.
+// (extension/dev-key/). Read at build time so the page can message it.
 function devExtensionId(): string {
   try {
     return readFileSync(new URL('../extension/dev-key/extension-id.txt', import.meta.url), 'utf8').trim();

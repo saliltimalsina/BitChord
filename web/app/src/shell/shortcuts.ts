@@ -20,8 +20,10 @@ export const SHORTCUT_GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
       { keys: [['F']], label: 'Full-screen player' },
       { keys: [['Mod', '→']], label: 'Next song' },
       { keys: [['Mod', '←']], label: 'Previous song' },
-      { keys: [['Mod', '↑']], label: 'Volume up' },
-      { keys: [['Mod', '↓']], label: 'Volume down' },
+      { keys: [['↑']], label: 'Volume up' },
+      { keys: [['↓']], label: 'Volume down' },
+      { keys: [['M']], label: 'Mute' },
+      { keys: [['L']], label: 'Lyrics' },
     ],
   },
   {

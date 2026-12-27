@@ -12,7 +12,7 @@ import { useUi } from '@/state/ui';
 import { collectionLink, isCollection, loadCollection, type CollectionItem, type LoadedCollection } from './collections';
 import { EditPlaylistDialog } from './EditPlaylistDialog';
 import { artistHref, hrefFor } from './links';
-import { playList, prepared, shuffleList, toTrack } from './play';
+import { playList, prepareTracks, shuffleList, toTrack } from './play';
 import { PlaylistChoices, songsLabel, TrackContextMenu } from './TrackMenu';
 
 /** What a collection's menu can show: its kind and id, and the artists an album links to. */
@@ -66,11 +66,11 @@ export async function runCollection(item: CollectionItem, action: CollectionActi
       if (missing) toast(`Shuffling ${item.title}${notFound}`);
       return;
     case 'next':
-      player.playNext(prepared(tracks, context), context.source);
+      player.playNext(prepareTracks(tracks, context), context.source);
       toast(`Playing ${songsLabel(tracks.length)} from ${item.title} next${notFound}`);
       return;
     case 'queue':
-      player.addToQueue(prepared(tracks, context), context.source);
+      player.addToQueue(prepareTracks(tracks, context), context.source);
       toast(`Added ${songsLabel(tracks.length)} from ${item.title} to the queue${notFound}`);
       return;
   }

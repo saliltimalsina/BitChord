@@ -1,14 +1,14 @@
 // Zips the built extension for the site's Extension page and writes the
 // manifest the page checks for updates:
 //
-//   web/app/public/downloads/bitchord-extension-chrome (<version>).zip
-//   web/app/public/downloads/bitchord-extension-firefox (<version>).zip
-//   web/app/public/downloads/extension.json    { version, builtAt, files }
+//   app/public/downloads/bitchord-extension-chrome (<version>).zip
+//   app/public/downloads/bitchord-extension-firefox (<version>).zip
+//   app/public/downloads/extension.json    { version, builtAt, files }
 //
 // Each zip holds a single folder (bitchord-extension-<browser> (<version>)/) rather than
 // loose files, so "Extract here" leaves one tidy folder to load unpacked.
 //
-//   corepack pnpm --dir web/extension package   (builds both, then runs this)
+//   corepack pnpm --dir extension package   (builds both, then runs this)
 
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';

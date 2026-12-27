@@ -8,7 +8,9 @@ import { SONG_DRAG_TYPE, useSongDrag } from '@/state/songDrag';
 import { Artwork } from './Artwork';
 import { ExplicitBadge } from './ExplicitBadge';
 import { albumHref, artistHref, formatDuration } from './links';
-import { playList, playTrack, type ListContext } from './play';
+import { playList, playTrack, prepareTrack, type ListContext } from './play';
+import { isTrackRowCurrent } from './nowPlayingMatch';
+import { PlayingIndicator } from './PlayingIndicator';
 import { clickSelection, NO_SELECTION, selectedItems, type Selection } from './selection';
 import { TrackMenu, useTrackContextMenu } from './TrackMenu';
 
@@ -39,6 +41,8 @@ interface TrackListProps {
   onMove?: (from: number, to: number) => void;
   /** Playlists only: compact rows, numbered, with no artwork. */
   compact?: boolean;
+  /** Optional override when playing a filtered subset while queueing from the full list. */
+  onPlayTrack?: (track: Track, index: number) => void;
 }
 
 /** A row being dragged, and the gap it would drop into (0 = before the first row). */
@@ -64,7 +68,7 @@ const link = 'text-inherit hover:underline group-data-current/row:text-primary';
  * a fill on hover, a stronger one for the playing row.
  */
 const row = [
-  'group/row relative grid items-center bg-transparent select-none hover:bg-tracklist-hover data-unavailable:cursor-default',
+  'group/row relative grid items-center bg-transparent select-none [contain:layout_style] hover:bg-tracklist-hover data-unavailable:cursor-default',
   'data-current:bg-[color-mix(in_srgb,var(--systemPrimary)_12%,transparent)]',
   'before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:border-t-[0.5px] before:border-t-divider',
   'hover:before:border-t-transparent data-current:before:border-t-transparent [&:hover+&]:before:border-t-transparent [&[data-current]+&]:before:border-t-transparent',
@@ -114,6 +118,8 @@ interface RowProps {
   variant: Variant;
   position: number;
   fallbackArtwork: string | null | undefined;
+  fallbackArtists?: ArtistRef[];
+  source?: ListContext['source'];
   onPlayRow: () => void;
   onRemove: (() => void) | undefined;
   /** Drag to reorder: present only on the user's own playlist. */
@@ -149,12 +155,19 @@ function setDragLabel(transfer: DataTransfer, label: string) {
   setTimeout(() => pill.remove());
 }
 
-function Row({ track, variant, position, fallbackArtwork, onPlayRow, onRemove, drag, compact, selected, onPick, onContext, many, onRemoveMany }: RowProps) {
+function Row({ track, variant, position, fallbackArtwork, fallbackArtists, source, onPlayRow, onRemove, drag, compact, selected, onPick, onContext, many, onRemoveMany }: RowProps) {
   const artwork = variant === 'playlist' && !compact;
-  const current = usePlayer((s) => s.nowPlaying?.videoId === track.videoId);
-  const playing = usePlayer((s) => s.nowPlaying?.videoId === track.videoId && (s.status === 'playing' || s.status === 'buffering'));
+  const current = usePlayer((s) =>
+    isTrackRowCurrent(s.nowPlaying, s.nowPlaying ? (s.queue[s.index]?.source ?? null) : null, track, {
+      source,
+      fallbackArtists,
+    }),
+  );
+  const playing = usePlayer((s) => current && (s.status === 'playing' || s.status === 'buffering'));
   const togglePlay = usePlayer((s) => s.togglePlay);
   const unavailable = track.unavailable;
+  // Only the playlist row draws the thumbnail; the album row's first cell, and a compact row's, is a number.
+  const video = artwork && track.video === true;
   const onPlay = () => (unavailable ? undefined : current ? togglePlay() : onPlayRow());
   const context = useTrackContextMenu(unavailable ? null : track, onContext, onRemove, onRemoveMany);
 
@@ -207,26 +220,27 @@ function Row({ track, variant, position, fallbackArtwork, onPlayRow, onRemove, d
     >
       {context.menu}
       <div className={`${cell} gap-3`}>
-        <div className={`relative grid w-10 shrink-0 place-items-center${variant === 'playlist' ? ' ms-[7px]' : ''}`}>
+        <div className={`relative grid shrink-0 place-items-center ${video ? 'w-[71px]' : 'w-10'}${variant === 'playlist' ? ' ms-[7px]' : ''}`}>
           {artwork ? (
             <>
-              <Artwork src={track.thumbnail ?? fallbackArtwork ?? null} displayWidth={40} radius="var(--radius-artwork-small)" />
+              <Artwork
+                src={track.thumbnail ?? fallbackArtwork ?? null}
+                displayWidth={video ? 71 : 40}
+                aspect={video ? 16 / 9 : 1}
+                radius="var(--radius-artwork-small)"
+              />
               {current && (
-                // The playing row's marker: a still play glyph over the artwork (or where the number was).
-                <span
-                  className="absolute inset-0 grid place-items-center rounded-artwork-sm bg-[rgb(0_0_0/0.45)] text-white group-hover/row:invisible"
-                  aria-label="Now playing"
-                >
-                  <PlayIcon size={18} />
-                </span>
+                // Android's 3-bar now-playing badge centered over the artwork.
+                <PlayingIndicator
+                  playing={playing}
+                  className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 group-hover/row:invisible"
+                />
               )}
             </>
           ) : (
             <span className="type-body text-secondary group-hover/row:invisible">
               {current ? (
-                <span className="grid place-items-center text-primary group-hover/row:invisible" aria-label="Now playing">
-                  <PlayIcon size={14} />
-                </span>
+                <PlayingIndicator playing={playing} plate={false} className="text-primary group-hover/row:invisible" />
               ) : (
                 (track.index ?? position)
               )}
@@ -296,7 +310,8 @@ function Row({ track, variant, position, fallbackArtwork, onPlayRow, onRemove, d
         </span>
         {!unavailable && (
           <TrackMenu
-            track={track}
+            track={prepareTrack(track, { fallbackArtwork, fallbackArtists, source })}
+            source={source}
             onRemove={onRemove}
             many={many}
             onRemoveMany={onRemoveMany}
@@ -324,7 +339,7 @@ function Header() {
  * hover fill, the number (or artwork) turning into a play button. Long lists
  * are virtualized against the page's scroll container (prompt §3).
  */
-export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, onNearEnd, source, onRemove, onRemoveMany, onMove, compact }: TrackListProps) {
+export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, onNearEnd, source, onRemove, onRemoveMany, onMove, compact, onPlayTrack }: TrackListProps) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragProps = (i: number): RowProps['drag'] =>
     onMove && {
@@ -343,12 +358,13 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
       onEnd: () => setDrag(null),
     };
   const playRow = (i: number) => {
+    const track = tracks[i]!;
+    if (onPlayTrack) return onPlayTrack(track, i);
     // Rows from another catalogue that found no YouTube Music song stay out of the queue.
     if (source) {
       const playable = tracks.filter((t) => !t.unavailable);
-      return playList(playable, Math.max(0, playable.indexOf(tracks[i]!)), { source, fallbackArtwork, fallbackArtists });
+      return playList(playable, Math.max(0, playable.indexOf(track)), { source, fallbackArtwork, fallbackArtists });
     }
-    const track = tracks[i]!;
     playTrack(track.artists.length || !fallbackArtists ? track : { ...track, artists: fallbackArtists }, fallbackArtwork);
   };
   const container = useRef<HTMLDivElement>(null);
@@ -429,7 +445,7 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
                   top: 0,
                   left: 0,
                   right: 0,
-                  transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
+                  transform: `translate3d(0, ${item.start - virtualizer.options.scrollMargin}px, 0)`,
                 }}
               >
                 <Row
@@ -437,6 +453,8 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
                   variant={variant}
                   position={item.index + 1}
                   fallbackArtwork={fallbackArtwork}
+                  fallbackArtists={fallbackArtists}
+                  source={source}
                   onPlayRow={() => playRow(item.index)}
                   onRemove={onRemove && (() => onRemove(tracks[item.index]!))}
                   drag={dragProps(item.index)}
@@ -454,6 +472,8 @@ export function TrackList({ tracks, variant, fallbackArtwork, fallbackArtists, o
               variant={variant}
               position={i + 1}
               fallbackArtwork={fallbackArtwork}
+              fallbackArtists={fallbackArtists}
+              source={source}
               onPlayRow={() => playRow(i)}
               onRemove={onRemove && (() => onRemove(track))}
               drag={dragProps(i)}

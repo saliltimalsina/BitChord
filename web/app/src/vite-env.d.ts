@@ -13,5 +13,5 @@ interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
 
-/** Injected by vite.config.ts from web/extension/dev-key/extension-id.txt. */
+/** Injected by vite.config.ts from extension/dev-key/extension-id.txt. */
 declare const DEV_EXTENSION_ID: string;

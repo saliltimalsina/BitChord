@@ -1,11 +1,11 @@
 import { Check } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { pointPosition, type MenuPoint } from './menuPosition';
 
 export type { MenuPoint } from './menuPosition';
 
-export type MenuPlacement = 'above-start' | 'above-end' | 'below-end';
+export type MenuPlacement = 'above-start' | 'above-end' | 'below-start' | 'below-end';
 
 interface MenuProps {
   /** The element the menu opens from, or the point a right-click opened it at. */
@@ -15,56 +15,245 @@ interface MenuProps {
   label: string;
   /** At least as wide as the anchor (a pop-up button's menu). */
   matchWidth?: boolean;
+  /** Width constraints for the popover panel. */
+  panelClassName?: string;
   children: ReactNode;
 }
 
-/**
- * Apple's contextual menu (report §8): a glass panel, 185px minimum, 13px
- * items, hairline separators, red for destructive items. Closes on Escape, a
- * click outside, or a scroll of the page under it.
- */
-export function Menu({ anchor, placement = 'below-end', onClose, label, matchWidth, children }: MenuProps) {
-  const panel = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<React.CSSProperties>({ visibility: 'hidden' });
+const MENU_RADIUS = 16;
+
+function originFor(placement: MenuPlacement): string {
+  if (placement === 'above-start') return 'bottom left';
+  if (placement === 'above-end') return 'bottom right';
+  if (placement === 'below-start') return 'top left';
+  return 'top right';
+}
+
+function anchorRadiusPx(anchor: HTMLElement, rect: DOMRect): number {
+  const raw = parseFloat(getComputedStyle(anchor).borderRadius) || 0;
+  const maxR = Math.min(rect.width, rect.height) / 2;
+  return Math.min(maxR, raw > 0 ? raw : 10);
+}
+
+/** Contextual glass menu that morphs from its trigger button's bounds. */
+export function Menu({
+  anchor: from,
+  placement = 'below-end',
+  onClose,
+  label,
+  matchWidth,
+  panelClassName = 'max-w-[300px] min-w-[185px]',
+  children,
+}: MenuProps) {
+  // A right-click's menu has no button to grow out of: it opens at the point, without the morph.
+  const anchor = from instanceof HTMLElement ? from : null;
+  const point = from instanceof HTMLElement ? null : from;
   // Menus sit under modals; one opened from inside a modal (a pop-up button in
-  // a dialog) has to rise above it, or it opens behind the dialog.
-  // A right-click has no element to ask; one made while a modal is up was made
-  // inside it (the scrim takes every click outside), as in the ⌘K palette.
-  const inModal =
-    anchor instanceof HTMLElement ? anchor.closest('[aria-modal="true"]') !== null : document.querySelector('[aria-modal="true"]') !== null;
+  // a dialog) has to rise above it, or it opens behind the dialog. A
+  // right-click made while a modal is up was made inside it (the scrim takes
+  // every click outside), as in the ⌘K palette. The full-screen player is
+  // modal too, but sits under menus already.
+  const [inModal] = useState(() =>
+    anchor
+      ? anchor.closest('[aria-modal="true"]:not([data-full-screen])') !== null
+      : document.querySelector('[aria-modal="true"]:not([data-full-screen])') !== null,
+  );
+  const panel = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const closingRef = useRef(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const revealAnchorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [closing, setClosing] = useState(false);
+
+  // Anchor the menu's corner directly onto the trigger button so the circle expands out of its exact spot.
+  const [position, setPosition] = useState<React.CSSProperties>(() => {
+    if (!anchor) return { visibility: 'hidden' };
+    const rect = anchor.getBoundingClientRect();
+    const pad = 8;
+    const width = matchWidth ? { minWidth: rect.width } : {};
+    if (placement === 'above-start') {
+      const bottom = Math.max(pad, window.innerHeight - rect.bottom);
+      return { left: Math.max(pad, rect.left), bottom, maxHeight: window.innerHeight - bottom - pad, ...width };
+    }
+    if (placement === 'above-end') {
+      const bottom = Math.max(pad, window.innerHeight - rect.bottom);
+      return { right: Math.max(pad, window.innerWidth - rect.right), bottom, maxHeight: window.innerHeight - bottom - pad, ...width };
+    }
+    const top = Math.max(pad, rect.top);
+    if (placement === 'below-start') {
+      return { left: Math.max(pad, rect.left), top, maxHeight: window.innerHeight - top - pad, ...width };
+    }
+    return { right: Math.max(pad, window.innerWidth - rect.right), top, maxHeight: window.innerHeight - top - pad, ...width };
+  });
+
+  const requestClose = useCallback(
+    (refocus = false) => {
+      if (closingRef.current) return;
+      closingRef.current = true;
+      setClosing(true);
+
+      const el = panel.current;
+      const inner = content.current;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!anchor || !el || reducedMotion) {
+        if (anchor) anchor.style.opacity = '';
+        onClose();
+        if (refocus) anchor?.focus();
+        return;
+      }
+
+      const menuRect = el.getBoundingClientRect();
+      const anchorRect = anchor.getBoundingClientRect();
+      const targetR = anchorRadiusPx(anchor, anchorRect);
+
+      // Lock inner width so items don't wrap while collapsing.
+      if (inner) {
+        inner.style.width = `${inner.offsetWidth}px`;
+      }
+      el.style.transition = 'none';
+      el.style.minWidth = '0px';
+      el.style.width = `${menuRect.width}px`;
+      el.style.height = `${menuRect.height}px`;
+      el.style.borderRadius = `${MENU_RADIUS}px`;
+      el.style.overflow = 'hidden';
+      void el.offsetHeight;
+
+      el.style.willChange = 'width, height, border-radius, opacity';
+      el.style.transition =
+        'width 0.3s var(--spring-close), height 0.3s var(--spring-close), border-radius 0.26s ease-out, opacity 0.1s ease-out 0.2s';
+      el.style.width = `${anchorRect.width}px`;
+      el.style.height = `${anchorRect.height}px`;
+      el.style.borderRadius = `${targetR}px`;
+      el.style.opacity = '0';
+
+      if (inner) {
+        inner.style.transition = 'opacity 0.1s ease-in, transform 0.22s ease-in';
+        inner.style.opacity = '0';
+        inner.style.transform = 'scale(0.86)';
+      }
+
+      revealAnchorTimer.current = setTimeout(() => {
+        anchor.style.opacity = '';
+      }, 190);
+
+      closeTimer.current = setTimeout(() => {
+        onClose();
+        if (refocus) anchor.focus();
+      }, 310);
+    },
+    [anchor, onClose],
+  );
+
+  const [x, y] = [point?.x, point?.y];
+  useLayoutEffect(() => {
+    if (x === undefined || y === undefined) return;
+    // Rendered hidden first, so its size is known before it's placed.
+    const { offsetWidth: width = 0, offsetHeight: height = 0 } = panel.current ?? {};
+    setPosition(pointPosition({ x, y }, { width, height }, { width: window.innerWidth, height: window.innerHeight }));
+  }, [x, y]);
 
   useLayoutEffect(() => {
-    if (!(anchor instanceof HTMLElement)) {
-      // Rendered hidden first, so its size is known before it's placed.
-      const size = panel.current?.getBoundingClientRect() ?? { width: 0, height: 0 };
-      setPosition(pointPosition(anchor, size, { width: window.innerWidth, height: window.innerHeight }));
-      return;
+    const el = panel.current;
+    const inner = content.current;
+    if (!el || !anchor) return;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prevAnchorTransition = anchor.style.transition;
+
+    anchor.style.transition = 'none';
+    anchor.style.opacity = '0';
+
+    if (reducedMotion) {
+      return () => {
+        anchor.style.opacity = '';
+        anchor.style.transition = prevAnchorTransition;
+      };
     }
-    const rect = anchor.getBoundingClientRect();
-    const gap = 6;
-    const width = matchWidth ? { minWidth: rect.width } : {};
-    const above = { bottom: window.innerHeight - rect.top + gap, maxHeight: rect.top - 2 * gap, ...width };
-    setPosition(
-      placement === 'above-start'
-        ? { left: Math.max(8, rect.left), ...above }
-        : placement === 'above-end'
-          ? { right: Math.max(8, window.innerWidth - rect.right), ...above }
-          : {
-              right: Math.max(8, window.innerWidth - rect.right),
-              top: rect.bottom + gap,
-              maxHeight: window.innerHeight - rect.bottom - 2 * gap,
-              ...width,
-            },
-    );
-  }, [anchor, placement, matchWidth]);
+
+    // Clear prior inline dimensions before measuring (React StrictMode mounts twice).
+    el.style.transition = 'none';
+    el.style.width = '';
+    el.style.height = '';
+    el.style.minWidth = '';
+    el.style.overflow = '';
+    if (inner) inner.style.width = '';
+
+    const fullW = el.offsetWidth;
+    const fullH = el.offsetHeight;
+    const anchorRect = anchor.getBoundingClientRect();
+    const startR = anchorRadiusPx(anchor, anchorRect);
+
+    if (inner) {
+      inner.style.width = `${inner.offsetWidth}px`;
+      inner.style.transition = 'none';
+      inner.style.opacity = '0';
+      inner.style.transform = 'scale(0.86)';
+    }
+
+    el.style.willChange = 'width, height, border-radius';
+    el.style.transition = 'none';
+    el.style.minWidth = '0px';
+    el.style.overflow = 'hidden';
+    el.style.width = `${anchorRect.width}px`;
+    el.style.height = `${anchorRect.height}px`;
+    el.style.borderRadius = `${startR}px`;
+
+    void el.offsetHeight;
+
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    const raf = requestAnimationFrame(() => {
+      el.style.transition =
+        'width 0.5s var(--spring-hero), height 0.5s var(--spring-hero), border-radius 0.34s ease-out';
+      el.style.width = `${fullW}px`;
+      el.style.height = `${fullH}px`;
+      el.style.borderRadius = `${MENU_RADIUS}px`;
+
+      if (inner) {
+        inner.style.transition = 'opacity 0.22s ease-out 0.06s, transform 0.46s var(--spring-soft) 0.03s';
+        inner.style.opacity = '1';
+        inner.style.transform = 'scale(1)';
+      }
+
+      // Release fixed dimensions after settling so submenus can resize.
+      settleTimer = setTimeout(() => {
+        if (!closingRef.current) {
+          el.style.width = '';
+          el.style.height = '';
+          el.style.minWidth = '';
+          el.style.overflow = '';
+          el.style.willChange = 'auto';
+          if (inner) inner.style.width = '';
+        }
+      }, 520);
+    });
+
+    return () => {
+      cancelAnimationFrame(raf);
+      if (settleTimer) clearTimeout(settleTimer);
+      if (closeTimer.current) clearTimeout(closeTimer.current);
+      if (revealAnchorTimer.current) clearTimeout(revealAnchorTimer.current);
+      el.style.width = '';
+      el.style.height = '';
+      el.style.minWidth = '';
+      el.style.overflow = '';
+      el.style.borderRadius = '';
+      el.style.willChange = '';
+      if (inner) {
+        inner.style.width = '';
+        inner.style.opacity = '';
+        inner.style.transform = '';
+      }
+      anchor.style.opacity = '';
+      anchor.style.transition = prevAnchorTransition;
+    };
+  }, [anchor]);
 
   useEffect(() => {
     panel.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        onClose();
-        if (anchor instanceof HTMLElement) anchor.focus();
+        requestClose(true);
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         const items = [...(panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? [])];
@@ -73,36 +262,43 @@ export function Menu({ anchor, placement = 'below-end', onClose, label, matchWid
         items[(next + items.length) % items.length]?.focus();
       }
     };
-    const onScroll = (event: Event) => {
-      if (!panel.current?.contains(event.target as Node)) onClose();
+    const onPointerDown = (event: PointerEvent) => {
+      if (!panel.current?.contains(event.target as Node)) requestClose();
     };
+    const onScroll = (event: Event) => {
+      if (!panel.current?.contains(event.target as Node)) requestClose();
+    };
+    const onResize = () => requestClose();
     document.addEventListener('keydown', onKey, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('scroll', onScroll, true);
-    window.addEventListener('resize', onClose);
+    window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('resize', onClose);
+      window.removeEventListener('resize', onResize);
     };
-  }, [anchor, onClose]);
+  }, [requestClose]);
 
   return createPortal(
     <>
       <div
-        className="fixed inset-0 z-[calc(var(--z-contextual-menus)-1)]"
+        className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-1)] ${closing ? 'pointer-events-none' : ''}`}
         style={inModal ? { zIndex: 'calc(var(--z-modal) + 1)' } : undefined}
-        onPointerDown={onClose}
+        onPointerDown={() => requestClose()}
         aria-hidden="true"
       />
       <div
         ref={panel}
-        // Apple's amp-contextual-menu (report §8).
-        className="fixed z-(--z-contextual-menus) max-w-[300px] min-w-[185px] animate-menu-in overflow-y-auto rounded-[10px] bg-thick-material p-[5px] shadow-[0_0_0_0.5px_var(--vibrantDivider),0_10px_40px_var(--glassMaterialShadowColor)] [backdrop-filter:saturate(2.2)_blur(32px)]"
+        className={`fixed z-(--z-contextual-menus) overflow-y-auto rounded-[16px] border-[0.5px] border-vibrant-divider bg-(--menuMaterialBackground) p-[6px] shadow-[inset_0_0.5px_0_rgba(255,255,255,0.28),0_12px_40px_var(--glassMaterialShadowColor)] [backdrop-filter:saturate(2.2)_blur(32px)] [contain:layout_style] ${panelClassName} ${point ? 'animate-menu-in' : ''} ${closing ? 'pointer-events-none' : ''}`}
         style={inModal ? { ...position, zIndex: 'calc(var(--z-modal) + 2)' } : position}
         role="menu"
         aria-label={label}
       >
-        {children}
+        <div ref={content} style={{ transformOrigin: originFor(placement) }}>
+          {children}
+        </div>
       </div>
     </>,
     document.body,
@@ -112,6 +308,8 @@ export function Menu({ anchor, placement = 'below-end', onClose, label, matchWid
 interface MenuItemProps {
   onSelect: () => void;
   icon?: ReactNode;
+  /** Optional subtitle below the label (Android's IosMenuRow description). */
+  description?: string | null;
   /** Shows a checkmark (a radio-style choice); null leaves the space empty. */
   checked?: boolean | null;
   destructive?: boolean;
@@ -121,10 +319,19 @@ interface MenuItemProps {
   children: ReactNode;
 }
 
-export function MenuItem({ onSelect, icon, checked, destructive, disabled, trailing, children }: MenuItemProps) {
+export function MenuItem({
+  onSelect,
+  icon,
+  description,
+  checked,
+  destructive,
+  disabled,
+  trailing,
+  children,
+}: MenuItemProps) {
   return (
     <button
-      className="flex min-h-7 w-full items-center gap-2 rounded-[5px] px-2 py-1 text-start type-body text-primary enabled:hover:bg-quinary focus-visible:bg-quinary disabled:text-tertiary data-destructive:text-destructive"
+      className="flex min-h-7 w-full items-center gap-2 rounded-[9px] px-2 py-1 text-start type-body text-primary transition-colors duration-100 enabled:hover:bg-quinary focus-visible:bg-quinary disabled:text-tertiary data-destructive:text-destructive"
       role={checked === undefined ? 'menuitem' : 'menuitemradio'}
       aria-checked={checked === undefined ? undefined : !!checked}
       data-destructive={destructive || undefined}
@@ -133,8 +340,44 @@ export function MenuItem({ onSelect, icon, checked, destructive, disabled, trail
     >
       {checked !== undefined && <span className="inline-grid w-3.5 flex-none place-items-center text-key">{checked && <Check size={14} strokeWidth={2.6} />}</span>}
       {icon && <span className="inline-grid w-5 flex-none place-items-center text-secondary">{icon}</span>}
-      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate">{children}</span>
+        {description && <span className="truncate text-[11px] leading-[14px] text-secondary">{description}</span>}
+      </span>
       {trailing && <span className="flex-none text-secondary">{trailing}</span>}
+    </button>
+  );
+}
+
+/** Side-by-side quick action tiles across the top of a track menu (Android's IosMenuQuickActions). */
+export function MenuQuickActions({ children }: { children: ReactNode }) {
+  return <div className="grid auto-cols-fr grid-flow-col gap-1 px-0.5 py-0.5">{children}</div>;
+}
+
+/** One tile of MenuQuickActions: icon stacked over a short centered label. */
+export function MenuQuickAction({
+  icon,
+  label,
+  active = false,
+  disabled = false,
+  onSelect,
+}: {
+  icon: ReactNode;
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={disabled}
+      onClick={onSelect}
+      className="flex flex-col items-center justify-center gap-1 rounded-[10px] px-1.5 py-2 text-center transition-colors duration-100 enabled:hover:bg-quinary focus-visible:bg-quinary disabled:opacity-45"
+    >
+      <span className={active ? 'text-key' : 'text-primary'}>{icon}</span>
+      <span className="max-w-full truncate text-[11px] leading-[14px] font-medium text-primary">{label}</span>
     </button>
   );
 }

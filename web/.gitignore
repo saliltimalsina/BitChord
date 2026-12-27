@@ -5,7 +5,7 @@ dist/
 *.tsbuildinfo
 .env.local
 
-# Built extension zips (web/extension: pnpm package)
+# Built extension zips (extension: pnpm package)
 app/public/downloads/
 # Vercel project ids for this machine
 deploy/vercel-project.json

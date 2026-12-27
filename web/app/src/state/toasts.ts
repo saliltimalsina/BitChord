@@ -7,7 +7,9 @@ export interface Toast {
   /** Something went wrong: drawn in the destructive colour. */
   error?: boolean;
   /** A link at the end of the toast, such as View for the playlist a song was added to. */
-  action?: { label: string; href: string };
+  action?: { label: string; href: string } | { label: string; run: () => void };
+  /** Stays up this long instead of the usual time. */
+  ms?: number;
 }
 
 /** How long a toast stays up; one with an action stays longer, to leave time to reach it. */

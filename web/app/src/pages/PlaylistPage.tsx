@@ -1,6 +1,7 @@
 import { Pencil } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { AlbumActions, playlistShareUrl } from '@/components/music/AlbumActions';
 import { DetailHeader, detailButton } from '@/components/music/DetailHeader';
 import { EditPlaylistDialog } from '@/components/music/EditPlaylistDialog';
 import { playList, shuffleList } from '@/components/music/play';
@@ -9,7 +10,7 @@ import { PlaylistToolbar } from '@/components/music/PlaylistToolbar';
 import { filterTracks, sortTracks } from '@/components/music/playlistView';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import { TrackList } from '@/components/music/TrackList';
-import { useMovePlaylistItem, usePlaylist, useRemoveFromPlaylist, useSignedIn, useYouTubeReady } from '@/data/music/queries';
+import { drainPlaylist, useMovePlaylistItem, usePlaylist, useRemoveSongsFromPlaylist, useSignedIn, useYouTubeReady } from '@/data/music/queries';
 import { useArtworkColor } from '@/lib/artworkColor';
 import { usePageTint } from '@/lib/usePageTint';
 import { useRememberRecent } from '@/state/recents';
@@ -26,7 +27,7 @@ export default function PlaylistPage() {
   const signedIn = useSignedIn();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
-  const removeTrack = useRemoveFromPlaylist();
+  const removeTrack = useRemoveSongsFromPlaylist();
   const moveTrack = useMovePlaylistItem();
   usePageTint(useArtworkColor(header?.thumbnail));
   useRememberRecent(
@@ -42,20 +43,27 @@ export default function PlaylistPage() {
   const [query, setQuery] = useState('');
   const [sort, setSort] = usePlaylistSort(id);
   const [compact, setCompact] = useCompactView();
-  // Finding or sorting is over the whole playlist: load the rest of it.
+  // Finding or sorting is over the whole playlist, which drainPlaylist below loads.
   const wantsAll = query.trim() !== '' || sort !== 'custom';
 
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = playlist;
   const onNearEnd = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
-  useEffect(() => {
-    if (wantsAll) onNearEnd();
-  }, [wantsAll, onNearEnd]);
 
   const all = useMemo(() => playlist.data?.pages.flatMap((page) => page.tracks) ?? [], [playlist.data]);
   const sorted = useMemo(() => sortTracks(all, sort), [all, sort]);
   const shown = useMemo(() => filterTracks(sorted, query), [sorted, query]);
+
+  // The rest of the playlist loads in the background, so shuffle, find and sort cover all of it.
+  useEffect(() => {
+    if (!id || !playlist.data?.pages.length || !hasNextPage || isFetchNextPageError) return;
+    let active = true;
+    void drainPlaylist(id, { shouldContinue: () => active });
+    return () => {
+      active = false;
+    };
+  }, [id, playlist.data?.pages.length, hasNextPage, isFetchNextPageError]);
 
   if (missing) return <NeedsExtension />;
   if (playlist.isError && !playlist.data) return <LoadError error={playlist.error} onRetry={() => void playlist.refetch()} />;
@@ -68,6 +76,7 @@ export default function PlaylistPage() {
     <>
       <DetailHeader
         info={header}
+        source={context.source}
         canPlay={sorted.length > 0}
         onPlay={() => playList(sorted, 0, context)}
         onShuffle={() => shuffleList(sorted, context)}
@@ -77,6 +86,10 @@ export default function PlaylistPage() {
               <Pencil size={16} strokeWidth={2.2} />
             </button>
           )
+        }
+        rightActions={
+          // Find and sort are in the toolbar under the header; this is Download all, queueing and Share.
+          <AlbumActions albumId={id} albumTitle={header.title} tracks={sorted} context={context} find={false} kind="playlist" shareUrl={playlistShareUrl(id)} />
         }
       />
       {all.length > 0 && (
@@ -108,6 +121,15 @@ export default function PlaylistPage() {
           editable && !wantsAll
             ? (from, to) =>
                 moveTrack.mutateAsync({ playlistId: id, videoId: all[from]!.videoId, from, to }).catch(() => toast('Couldn’t save the new order', { error: true }))
+            : undefined
+        }
+        // Found songs play in the whole playlist's order, not just among the matches.
+        onPlayTrack={
+          query.trim()
+            ? (track) => {
+                const playable = sorted.filter((t) => !t.unavailable);
+                playList(playable, Math.max(0, playable.indexOf(track)), context);
+              }
             : undefined
         }
       />

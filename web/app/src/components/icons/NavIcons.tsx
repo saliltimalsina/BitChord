@@ -1,5 +1,5 @@
 // The sidebar's icons, taken from Apple Music's web player so the navigation
-// reads the same (web/docs/apple-music-dom.md, Sidebar). All are drawn in a
+// reads the same (docs/apple-music-dom.md, Sidebar). All are drawn in a
 // 24×24 box and fill with currentColor; Apple renders them at 28px.
 
 import type { SVGProps } from 'react';
@@ -74,6 +74,15 @@ export const MusicVideosIcon = make([
 export const MadeForYouIcon = make([
   {
     d: 'M6.729 20.011H17.27c1.825 0 2.729-.903 2.729-2.694V6.706c0-1.79-.904-2.695-2.729-2.695H6.73C4.913 4.011 4 4.906 4 6.706v10.611c0 1.8.913 2.694 2.729 2.694m5.275-5.101c-3.085 0-5.31 1.486-6.24 3.372-.243-.235-.365-.574-.365-1.034V6.775c0-.904.478-1.365 1.347-1.365h10.508c.86 0 1.347.461 1.347 1.365v10.473c0 .451-.122.8-.356 1.025-.93-1.886-3.086-3.363-6.24-3.363zm0-1.452c1.66.018 2.964-1.399 2.964-3.259 0-1.747-1.304-3.19-2.964-3.19s-2.98 1.443-2.972 3.19c.009 1.86 1.312 3.233 2.972 3.26z',
+  },
+]);
+
+export const DownloadsNavIcon = make([
+  {
+    d: 'M12 20c4.376 0 8-3.631 8-8 0-4.376-3.631-8-8.008-8C7.624 4 4 7.624 4 12c0 4.369 3.631 8 8 8m0-1.333A6.634 6.634 0 0 1 5.341 12a6.63 6.63 0 0 1 6.651-6.667A6.653 6.653 0 0 1 18.667 12 6.636 6.636 0 0 1 12 18.667',
+  },
+  {
+    d: 'M12 7.5a.67.67 0 0 1 .667.667v5.48l1.647-1.647a.667.667 0 1 1 .943.943l-2.785 2.786a.667.667 0 0 1-.944 0l-2.785-2.786a.667.667 0 1 1 .943-.943l1.647 1.647v-5.48A.67.67 0 0 1 12 7.5',
   },
 ]);
 

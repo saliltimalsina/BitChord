@@ -1,29 +1,31 @@
-# Keeps the personal branch up to date with kushagrasinghx/BitChord, then has
-# the site (web-personal.yml) and the Android app (android-personal.yml) built
-# from it.
+# Offers upstream's updates to the personal branch as a pull request, once a week.
 #
-# What it follows: upstream works on a release branch (v1.9.2, …) for days or
-# weeks before merging it into main, so main alone left personal a release
-# behind. The newest vX.Y.Z branch is followed whenever it is ahead of main
-# (it contains main); otherwise main is. Set FOLLOW=main below to follow only
-# releases.
+# Phone: kushagrasinghx/BitChord. It works on a release branch (v1.9.2, …) for
+# days or weeks before merging it into main, so the newest vX.Y.Z branch is
+# followed whenever it is ahead of main (it contains main); otherwise main is.
+# Set FOLLOW=main below to follow only releases.
 #
-# Upstream is merged into personal (never reset or rebased), so the changes
-# made here stay. Nothing is pushed unless the merge is clean and the web
-# typecheck, tests and build and the Android unit tests pass; otherwise the run
-# fails, an issue says what happened, and personal is left as it was.
+# Web: TeamBitChord/BitChord-PC, whose root is this repo's web/. The vendor/web
+# branch holds its snapshots (without desktop/ and .github/), so git can merge
+# each new one into the changes made here.
+#
+# Nothing here moves personal, the site or the app: a clean merge that passes
+# the web and Android checks becomes a pull request, and merging that is what
+# publishes. A conflict or a failed check opens an issue instead.
+#
+# Needs Settings > Actions > General > "Allow GitHub Actions to create and
+# approve pull requests".
 name: Sync with upstream
 
 on:
   schedule:
-    - cron: '17 */6 * * *'
+    - cron: '17 3 * * 1'
   workflow_dispatch:
 
 permissions:
   contents: write
   issues: write
-  # To start the personal site and Android builds once personal has moved.
-  actions: write
+  pull-requests: write
 
 concurrency:
   group: sync-personal
@@ -64,17 +66,39 @@ jobs:
           echo "upstream=$(git rev-parse --short "$target")" >> "$GITHUB_OUTPUT"
           echo "Following upstream ${target#upstream/} ($(git rev-parse --short "$target"))." >> "$GITHUB_STEP_SUMMARY"
 
-          if git merge-base --is-ancestor "$target" HEAD; then
-            echo "Already up to date with upstream ${target#upstream/}." | tee -a "$GITHUB_STEP_SUMMARY"
+          before=$(git rev-parse HEAD)
+
+          # The web player's newest snapshot, as one commit on vendor/web.
+          git fetch --no-tags https://github.com/TeamBitChord/BitChord-PC.git main
+          pc=$(git rev-parse FETCH_HEAD)
+          echo "web=$(git rev-parse --short "$pc")" >> "$GITHUB_OUTPUT"
+          git worktree add -q -B vendor-web "$RUNNER_TEMP/vendor" origin/vendor/web
+          (
+            cd "$RUNNER_TEMP/vendor"
+            git rm -rqf web
+            git read-tree --prefix=web/ "$pc"
+            git rm -rqf --cached --ignore-unmatch web/desktop web/.github
+            git diff --cached --quiet || git commit -qm "BitChord-PC $(git rev-parse --short "$pc")"
+          )
+
+          for source in "$target" vendor-web; do
+            if git merge-base --is-ancestor "$source" HEAD; then continue; fi
+            if ! git merge --no-commit --no-ff "$source"; then
+              git diff --name-only --diff-filter=U > conflicts.txt
+              git merge --abort
+              echo "conflict=true" >> "$GITHUB_OUTPUT"
+              echo "source=${source#upstream/}" >> "$GITHUB_OUTPUT"
+              exit 1
+            fi
+            # Workflows stay this fork's own; this job's token may not push changes to them either.
+            git rm -rqf --cached .github/workflows
+            git checkout "$before" -- .github/workflows
+            git commit -qm "Merge upstream ${source#upstream/} into personal"
+          done
+          if git diff --quiet "$before" HEAD; then
+            echo "Already up to date." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
-          fi
-          before=$(git rev-parse HEAD)
-          if ! git merge --no-edit -m "Merge upstream ${target#upstream/} into personal" "$target"; then
-            git diff --name-only --diff-filter=U > conflicts.txt
-            git merge --abort
-            echo "conflict=true" >> "$GITHUB_OUTPUT"
-            exit 1
           fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
           if git diff --quiet "$before" HEAD -- web/extension web/shared; then
@@ -128,30 +152,24 @@ jobs:
           bash .github/personal-unit-tests.sh
           ./gradlew --no-daemon :tv:compileDevDebugKotlin
 
-      # Only now, with everything passing, does personal move.
-      - name: Push personal
-        if: steps.merge.outputs.changed == 'true'
-        run: git push origin HEAD:personal
-
-      # A push made with this job's token doesn't start other workflows, so the
-      # site deploy and the Android build are asked for by name.
-      - name: Deploy the site and build the Android app
+      - name: Open the pull request
         if: steps.merge.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh workflow run web-personal.yml --ref personal
-          gh workflow run android-personal.yml --ref personal
-
-      - name: Remind to reload the extension
-        if: steps.merge.outputs.changed == 'true' && steps.merge.outputs.extension == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh issue create --repo "$GITHUB_REPOSITORY" \
-            --title "Reload the BitChord extension (upstream ${{ steps.merge.outputs.target }} ${{ steps.merge.outputs.upstream }})" \
-            --body "Upstream changed the extension. On your Mac run \`git pull && pnpm --dir web install && BITCHORD_SITE_ORIGINS=https://music.saliltimalsina.com.np,http://localhost:5173 pnpm --dir web/extension build\` on the personal branch, then click ↻ on BitChord in chrome://extensions." \
-            || echo "::warning::Couldn't open an issue (are issues enabled on this repo?)."
+          git push origin vendor-web:vendor/web
+          git push --force origin HEAD:sync/upstream
+          body="Phone: upstream ${{ steps.merge.outputs.target }} (${{ steps.merge.outputs.upstream }}). Web: BitChord-PC ${{ steps.merge.outputs.web }}."$'\n\n'"The web typecheck, tests and build and the Android unit tests passed. **Merging this publishes the site and the Android app.** Use a merge commit, not squash, or the next sync will conflict."
+          if [ "${{ steps.merge.outputs.extension }}" = "true" ]; then
+            body="$body"$'\n\n'"The extension changed: after merging, on your Mac run \`git pull && pnpm --dir web install && BITCHORD_SITE_ORIGINS=https://music.saliltimalsina.com.np,http://localhost:5173 pnpm --dir web/extension build\` on personal, then click ↻ on BitChord in chrome://extensions."
+          fi
+          title="Upstream update: phone ${{ steps.merge.outputs.target }}, web ${{ steps.merge.outputs.web }}"
+          open=$(gh pr list --head sync/upstream --base personal --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh pr edit "$open" --title "$title" --body "$body"
+          else
+            gh pr create --repo "$GITHUB_REPOSITORY" --head sync/upstream --base personal --title "$title" --body "$body"
+          fi
 
       - name: Report a problem
         if: failure()
@@ -159,9 +177,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ steps.merge.outputs.conflict }}" = "true" ]; then
-            reason="Upstream ${{ steps.merge.outputs.target }} conflicts with this branch in:"$'\n\n'"$(sed 's/^/- /' conflicts.txt)"$'\n\n'"Merge upstream/${{ steps.merge.outputs.target }} into personal by hand to choose what to keep."
+            reason="Upstream ${{ steps.merge.outputs.source }} conflicts with this branch in:"$'\n\n'"$(sed 's/^/- /' conflicts.txt)"$'\n\n'"Merge ${{ steps.merge.outputs.source }} into personal by hand to choose what to keep."
           else
-            reason="The merge of upstream ${{ steps.merge.outputs.target }} was clean, but the web typecheck, tests or build, or the Android unit tests failed."
+            reason="The merge of upstream ${{ steps.merge.outputs.target }} was clean, but a check (web typecheck, tests or build, or the Android unit tests) or opening the pull request failed."
           fi
           body="$reason"$'\n\n'"Nothing was pushed; personal, the site and the app are as they were."$'\n\n'"Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           echo "$body" >> "$GITHUB_STEP_SUMMARY"

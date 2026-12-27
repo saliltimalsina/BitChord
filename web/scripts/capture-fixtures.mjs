@@ -1,8 +1,8 @@
-// Captures real responses into web/fixtures/ so parsers are written against
+// Captures real responses into fixtures/ so parsers are written against
 // what the services actually send (build prompt §0: probe before parsing).
 //
-//   node web/scripts/capture-fixtures.mjs            # everything
-//   node web/scripts/capture-fixtures.mjs innertube  # one group
+//   node scripts/capture-fixtures.mjs            # everything
+//   node scripts/capture-fixtures.mjs innertube  # one group
 //
 // Every request is anonymous: no cookies, no account. Each capture also
 // records the status and the Access-Control-Allow-Origin a browser page at
@@ -136,7 +136,7 @@ async function innertube() {
   let visitorData;
 
   // A CORS "simple" request: text/plain and no custom headers, because youtubei
-  // answers the preflight with 400 (see web/docs/kira-notes.md). In the browser
+  // answers the preflight with 400 (see docs/kira-notes.md). In the browser
   // the extension's DNR rule rewrites Origin/Referer; here we send them.
   const post = (rel, endpoint, body, host = 'music.youtube.com') =>
     capture(rel, `https://${host}/youtubei/v1/${endpoint}?prettyPrint=false`, {

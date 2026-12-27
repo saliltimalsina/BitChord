@@ -6,8 +6,8 @@
  * Every rule is scoped to requests the site initiates (`initiatorDomains`), so
  * YouTube's own tabs and every other site are untouched.
  *
- * What the endpoints accept was measured, not assumed (web/fixtures/README.md,
- * web/docs/kira-notes.md):
+ * What the endpoints accept was measured, not assumed (fixtures/README.md,
+ * docs/kira-notes.md):
  * - youtubei answers CORS preflights with 400, so the page sends text/plain
  *   "simple" requests and these rules supply the YouTube headers.
  * - www.youtube.com/api/jnn (BotGuard) already allows any origin, and refuses

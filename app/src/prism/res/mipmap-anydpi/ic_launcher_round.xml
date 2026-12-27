@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Morioh FM: the round logo from the branding sheet, whole, on its cream paper,
+     so a circle, squircle or square mask all show it uncut. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/morioh_icon_background" />
+    <foreground android:drawable="@mipmap/ic_morioh_foreground" />
+</adaptive-icon>

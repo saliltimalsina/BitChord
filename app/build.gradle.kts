@@ -199,7 +199,7 @@ android {
         create("prism") {
             dimension = "env"
             applicationId = "com.dev.bitchord.prism"
-            resValue("string", "app_name", "Prism")
+            resValue("string", "app_name", "Morioh FM")
             buildConfigField("boolean", "PRISM", "true")
             buildConfigField("String", "UPDATE_REPO", "\"\"")
         }
